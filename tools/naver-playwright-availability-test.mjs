@@ -126,6 +126,7 @@ const phoneLookupTask = {
 
 test('reads an exact Naver booking phone through the authenticated detail API', async () => {
   const calls = [];
+  let phone = '010-1234-5678';
   const context = {
     request: {
       fetch: async (url, options) => {
@@ -134,7 +135,7 @@ test('reads an exact Naver booking phone through the authenticated detail API', 
           bookingId: 9876543210,
           businessId: 1257912,
           startDate: '2026-09-01T13:00:00+09:00',
-          phone: '010-1234-5678',
+          phone,
         });
       },
     },
@@ -159,6 +160,12 @@ test('reads an exact Naver booking phone through the authenticated detail API', 
   assert.equal(calls[0].options.maxRedirects, 0);
   assert.equal(calls[0].options.timeout, 4321);
   assert.equal(calls[0].options.headers['X-Booking-Naver-Role'], 'OWNER');
+
+  phone = '***-****-5678';
+  const masked = await fetchNaverReservationPhone(context, phoneLookupTask);
+  assert.equal(masked.status, 'not_found');
+  assert.equal(masked.reason, 'naver-phone-not-visible');
+  assert.equal(masked.phone, '');
 });
 
 test('never returns a phone when any Naver booking identity field does not exactly match', async () => {

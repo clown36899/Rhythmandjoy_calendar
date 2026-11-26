@@ -1098,6 +1098,12 @@ function confirmationSmsEnabled() {
   return String(process.env.RHYTHMJOY_CONFIRMATION_SMS_ENABLED || '1').trim() !== '0';
 }
 
+const NAVER_PHONE_NOT_VISIBLE = 'naver-phone-not-visible';
+
+function skipUnavailableNaverConfirmationSms() {
+  return process.env.RHYTHMJOY_SKIP_UNAVAILABLE_NAVER_CONFIRMATION_SMS === '1';
+}
+
 function confirmationPlatformCode(source) {
   const normalized = String(source || '').trim().toLowerCase();
   if (normalized === 'n' || normalized.includes('naver')) return 'n';
@@ -1286,13 +1292,16 @@ async function sendRemoteSms(args, {
   subject,
   templateName,
   enabled = true,
+  confirmationSkipReason = '',
 } = {}) {
   if (!enabled) {
     return { status: 'disabled', reason: 'sms-disabled', maskedPhone: '' };
   }
   const to = normalizePhone(phone);
-  const adminConfirmation = templateName === CONFIRMATION_SMS_TEMPLATE_NAME && isAdminPanelTask(task);
-  if (!adminConfirmation && !/^01[016789]\d{7,8}$/.test(to)) {
+  const isConfirmation = templateName === CONFIRMATION_SMS_TEMPLATE_NAME;
+  const adminConfirmation = isConfirmation && isAdminPanelTask(task);
+  const skipReason = isConfirmation ? confirmationSkipReason : '';
+  if (!adminConfirmation && !skipReason && !/^01[016789]\d{7,8}$/.test(to)) {
     return { status: 'skipped', reason: 'recipient-phone-missing', maskedPhone: '' };
   }
 
@@ -1307,6 +1316,7 @@ async function sendRemoteSms(args, {
     message: message || '',
     subject: subject || '',
     templateName: templateName || 'manual-sms-v1',
+    confirmationSkipReason: skipReason,
   }), 'utf8').toString('base64');
   const script = `
 set -e
@@ -1398,6 +1408,7 @@ phone = ''.join(ch for ch in str(payload.get('to') or '') if ch.isdigit())
 masked = mask_phone(phone)
 idempotency_key = f'{template_name}|{task_type}|{task_id}'
 phone_hash = hashlib.sha256(phone.encode('utf-8')).hexdigest() if phone else ''
+confirmation_skip_reason = payload.get('confirmationSkipReason') or ''
 
 def lock_confirmation_generation(cur):
     if template_name != 'reservation-confirmed-v1':
@@ -1632,6 +1643,8 @@ try:
     with conn.cursor() as cur:
         ensure_table(cur)
         confirmation_guard = lock_confirmation_generation(cur)
+        if confirmation_skip_reason and confirmation_guard.get('approved'):
+            confirmation_guard = {'approved': False, 'reason': confirmation_skip_reason}
         if not confirmation_guard.get('approved'):
             if confirmation_guard.get('retryable'):
                 cur.execute(
@@ -1643,11 +1656,10 @@ try:
                     ) VALUES (%s,%s,%s,%s,%s,%s,'pending',%s,0,
                               DATE_ADD(NOW(),INTERVAL 30 SECOND),NOW(),NOW())
                     ON DUPLICATE KEY UPDATE
-                        status=IF(status IN ('sent','uncertain','sending'),status,'pending'),
-                        error_text=IF(status IN ('sent','uncertain','sending'),error_text,VALUES(error_text)),
-                        next_retry_at=IF(status IN ('sent','uncertain','sending'),next_retry_at,
-                                         DATE_ADD(NOW(),INTERVAL 30 SECOND)),
-                        updated_at=NOW()
+                        error_text=IF(status IN ('pending','failed','phone_lookup_failed'),VALUES(error_text),error_text),
+                        next_retry_at=IF(status IN ('pending','failed','phone_lookup_failed'),VALUES(next_retry_at),next_retry_at),
+                        updated_at=IF(status IN ('pending','failed','phone_lookup_failed'),NOW(),updated_at),
+                        status=IF(status IN ('pending','failed','phone_lookup_failed'),'pending',status)
                     """,
                     (
                         idempotency_key, task_type, task_id or None, template_name,
@@ -1671,27 +1683,33 @@ try:
                     error_text, attempt_count, created_at, updated_at
                 ) VALUES (%s,%s,%s,%s,%s,%s,'skipped',%s,0,NOW(),NOW())
                 ON DUPLICATE KEY UPDATE
-                    status=IF(status IN ('sent','uncertain','sending'),status,'skipped'),
-                    recipient_phone='',
-                    error_text=IF(status IN ('sent','uncertain','sending'),error_text,VALUES(error_text)),
-                    next_retry_at=NULL,
-                    updated_at=NOW()
+                    recipient_phone=IF(status IN ('pending','failed','phone_lookup_failed'),'',recipient_phone),
+                    error_text=IF(status IN ('pending','failed','phone_lookup_failed'),VALUES(error_text),error_text),
+                    next_retry_at=IF(status IN ('pending','failed','phone_lookup_failed'),NULL,next_retry_at),
+                    updated_at=IF(status IN ('pending','failed','phone_lookup_failed'),NOW(),updated_at),
+                    status=IF(status IN ('pending','failed','phone_lookup_failed'),'skipped',status)
                 """,
                 (
                     idempotency_key, task_type, task_id or None, template_name,
                     phone_hash, phone[-4:], confirmation_guard.get('reason') or 'confirmation SMS suppressed',
                 ),
             )
-            cur.execute(
-                'UPDATE rhythmjoy_spacecloud_tasks SET confirmation_sms_required=0, updated_at=NOW() WHERE id=%s',
-                (task_id,),
-            )
+            cur.execute('SELECT id,status,error_text,attempt_count FROM rhythmjoy_sms_deliveries WHERE idempotency_key=%s', (idempotency_key,))
+            saved = cur.fetchone()
+            saved_status = saved['status']
+            if saved_status in ('skipped','sent'):
+                cur.execute(
+                    'UPDATE rhythmjoy_spacecloud_tasks SET confirmation_sms_required=0, updated_at=NOW() WHERE id=%s',
+                    (task_id,),
+                )
             conn.commit()
             print(json.dumps({
-                'status': 'skipped',
+                'status': {'sent': 'already_sent', 'sending': 'delivery_in_progress', 'uncertain': 'needs_review'}.get(saved_status, saved_status),
+                'deliveryId': saved['id'],
                 'maskedPhone': masked,
                 'templateName': template_name,
-                'reason': confirmation_guard.get('reason') or 'confirmation SMS suppressed',
+                'reason': saved.get('error_text') or '',
+                'attemptCount': saved.get('attempt_count') or 0,
             }, ensure_ascii=False))
             raise SystemExit(0)
         if 'recipientPhone' in confirmation_guard:
@@ -1999,6 +2017,7 @@ async function sendRemoteConfirmationSms(args, {
   task,
   phone,
   source,
+  confirmationSkipReason,
 } = {}) {
   return sendRemoteSms(args, {
     task,
@@ -2008,6 +2027,7 @@ async function sendRemoteConfirmationSms(args, {
     subject: process.env.RHYTHMJOY_CONFIRMATION_SMS_SUBJECT || CONFIRMATION_SMS_TITLE,
     templateName: CONFIRMATION_SMS_TEMPLATE_NAME,
     enabled: confirmationSmsEnabled(),
+    confirmationSkipReason,
   });
 }
 
@@ -10106,6 +10126,13 @@ async function sendNaverOriginConfirmationSms(args, context, task) {
   const lookup = await fetchNaverReservationPhone(context, task, {
     businessId: args.naverBusinessId,
   });
+  if (skipUnavailableNaverConfirmationSms() && lookup.status === 'not_found' && lookup.reason === NAVER_PHONE_NOT_VISIBLE) {
+    return sendRemoteConfirmationSms(args, {
+      task,
+      source: lookup.source,
+      confirmationSkipReason: NAVER_PHONE_NOT_VISIBLE,
+    });
+  }
   if (lookup.status !== 'found') {
     return recordRemoteSmsPhoneLookupFailure(args, {
       task,
@@ -10251,8 +10278,8 @@ try:
               CAST(d.next_retry_at AS CHAR) AS nextRetryAt,
               t.id, t.id AS taskId, t.task_type AS taskType,
               t.room_key AS roomKey, CAST(t.reservation_date AS CHAR) AS date,
-              TIME_FORMAT(t.start_time, '%H:%i') AS startTime,
-              TIME_FORMAT(t.end_time, '%H:%i') AS endTime,
+              TIME_FORMAT(t.start_time, '%%H:%%i') AS startTime,
+              TIME_FORMAT(t.end_time, '%%H:%%i') AS endTime,
               t.reservation_number AS reservationNo, t.reserver_name AS reserverName,
               t.product, t.payload_json AS payloadJson,
               t.status AS taskStatus, t.result_text AS resultText,
@@ -10281,6 +10308,7 @@ try:
               AND (
                     d.status='uncertain'
                  OR (d.status='pending' AND (d.next_retry_at IS NULL OR d.next_retry_at<=NOW()))
+                 OR (%s=1 AND t.task_type='upload' AND d.status='phone_lookup_failed' AND d.error_text=%s)
                  OR (
                         d.status IN ('phone_lookup_failed','failed')
                     AND COALESCE(d.next_retry_at, DATE_ADD(d.updated_at, INTERVAL 5 MINUTE))<=NOW()
@@ -10291,7 +10319,7 @@ try:
             ORDER BY CASE WHEN d.status='uncertain' THEN 1 ELSE 0 END,
                      d.updated_at ASC, d.id ASC
             LIMIT 50
-        """)
+        """, (${skipUnavailableNaverConfirmationSms() ? 1 : 0}, 'naver-booking-api: ${NAVER_PHONE_NOT_VISIBLE}'))
         rows = []
         for candidate in cur.fetchall():
             if candidate.get('deliveryStatus') == 'uncertain':
@@ -10403,7 +10431,8 @@ async function runSmsPhoneLookupFollowUps(args, context, sessionStatuses = []) {
     sms,
   };
   return {
-    status: smsSendOk(sms.status) ? 'sms-follow-up-sent' : 'sms-follow-up-pending',
+    status: sms.status === 'skipped' ? sms.status
+      : smsSendOk(sms.status) ? 'sms-follow-up-sent' : 'sms-follow-up-pending',
     fetched: candidates.length,
     attempted: 1,
     rows: [row],
@@ -10443,6 +10472,7 @@ function smsSendOk(status) {
 }
 
 function smsNeedsAttention(row) {
+  if (row?.sms?.status === 'skipped' && row.sms.reason === NAVER_PHONE_NOT_VISIBLE) return false;
   return row?.sms && !smsSendOk(row.sms.status);
 }
 
@@ -13622,6 +13652,10 @@ async function runNowModeSelfTest() {
   assert.match(telegramSmsRetry, /^🟡 예약 반영 완료 · 문자 재시도 중/m);
   assert.match(telegramSmsRetry, /문자: 전화번호 확인 대기/);
   assert.match(telegramSmsRetry, /네이버 예약 상세를 찾지 못해 전화번호를 확인하지 못함/);
+  const unavailablePhoneSkip = { sms: { status: 'skipped', reason: NAVER_PHONE_NOT_VISIBLE, attemptCount: 5 } };
+  assert.equal(smsNeedsAttention(unavailablePhoneSkip), false);
+  assert.match(syncSuccessMessage({ ...unavailablePhoneSkip, taskType: 'upload', status: 'submitted' }), /^✅ 예약 반영 완료/m);
+  assert.match(syncSmsStatusText(unavailablePhoneSkip), /네이버 예약 상세에 전화번호가 보이지 않음/);
   assert.equal(smsSuccessShouldNotify({ status: 'submitted', sms: { status: 'sent' } }, {}), false);
   assert.equal(smsSuccessShouldNotify({ status: 'sms-follow-up', sms: { status: 'sent' } }, {}), true);
   assert.equal(smsSuccessShouldNotify({ status: 'sms-follow-up', sms: { status: 'disabled' } }, {}), false);

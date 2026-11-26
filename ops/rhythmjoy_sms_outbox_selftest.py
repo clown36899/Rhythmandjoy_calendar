@@ -326,7 +326,15 @@ class SmsOutboxInvariantTests(unittest.TestCase):
                         self.state['recipient_phone'] = ''
                 elif query.startswith("UPDATE rhythmjoy_sms_deliveries SET status='uncertain'"):
                     self.state.update(status='uncertain', recipient_phone='')
-                elif query.startswith(('CREATE TABLE', 'INSERT IGNORE', 'UPDATE rhythmjoy_spacecloud_tasks')):
+                elif query.startswith('INSERT INTO rhythmjoy_sms_deliveries'):
+                    if self.state['status'] in ('pending', 'failed', 'phone_lookup_failed'):
+                        if "status=IF(status IN ('pending','failed','phone_lookup_failed'),'skipped',status)" in query:
+                            self.state.update(status='skipped', error_text=args[-1], recipient_phone='', next_retry_at=None)
+                        else:
+                            self.state.update(status='pending', error_text=args[-1])
+                elif query.startswith('UPDATE rhythmjoy_spacecloud_tasks'):
+                    self.state['task_sms_required'] = False
+                elif query.startswith(('CREATE TABLE', 'INSERT IGNORE')):
                     pass
                 else:
                     raise AssertionError(query)
@@ -383,6 +391,31 @@ class SmsOutboxInvariantTests(unittest.TestCase):
                 self.assertEqual(len(calls), 2 if outcome == 'failed' else 1)
                 self.assertEqual(state['status'], outcome)
                 self.assertEqual(state['recipient_phone'], phone if outcome == 'failed' else '')
+
+            skip_reason = 'naver-phone-not-visible'
+            skip_payload = dict(taskId=82, taskType='upload', templateName='reservation-confirmed-v1',
+                                to='', confirmationSkipReason=skip_reason)
+            skip_env = dict(environment, SMS_PAYLOAD_B64=base64.b64encode(json.dumps(skip_payload).encode()).decode())
+            for old_status, expected in (
+                ('pending', 'skipped'), ('phone_lookup_failed', 'skipped'),
+                ('sent', 'already_sent'), ('sending', 'delivery_in_progress'),
+                ('uncertain', 'needs_review'), ('needs_review', 'needs_review'),
+            ):
+                with self.subTest(existing_status=old_status):
+                    state = dict(id=1, status=old_status, error_text='prior', attempt_count=3,
+                                 recipient_phone='', provider_code='', next_retry_at='scheduled', task_sms_required=True)
+                    output = io.StringIO()
+                    with patch.dict(os.environ, skip_env), patch.dict(sys.modules, {'pymysql': fake_mysql}), \
+                            patch.object(aligo_sms, 'send_sms', side_effect=AssertionError('skip reached provider')), \
+                            contextlib.redirect_stdout(output):
+                        with self.assertRaises(SystemExit) as result:
+                            exec(script, {'guard_override': lambda cur: {'approved': True}})
+                        self.assertEqual(result.exception.code, 0)
+                    self.assertEqual(json.loads(output.getvalue())['status'], expected)
+                    self.assertEqual(state['attempt_count'], 3)
+                    self.assertEqual(state['error_text'], skip_reason if expected == 'skipped' else 'prior')
+                    self.assertEqual(state['next_retry_at'], None if expected == 'skipped' else 'scheduled')
+                    self.assertEqual(state['task_sms_required'], expected not in ('skipped', 'already_sent'))
 
 
 if __name__ == '__main__':
