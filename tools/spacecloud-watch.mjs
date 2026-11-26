@@ -6712,6 +6712,7 @@ async function notifyOnStateChange(args, key, stateSignature, text) {
   try {
     const result = await sendTelegram(args, text);
     state[key] = {
+      ...previous,
       lastAttemptAt: now,
       lastSentAt: result.sent || result.reason === 'dry-run' ? now : previous.lastSentAt || null,
       stateSignature: result.sent || result.reason === 'dry-run'
@@ -9135,6 +9136,9 @@ function smsSuccessShouldNotify(row, previous = {}) {
 }
 
 async function notifySmsState(args, row) {
+  if (row.sms?.reason === NAVER_PHONE_NOT_VISIBLE && row.sms.naverPhoneVisible === false) {
+    return { sent: false, reason: 'covered-by-naver-phone-access-alert' };
+  }
   const key = smsNotificationKey(row);
   if (smsNeedsAttention(row)) {
     if (isLoginProblem(row.sms?.reason || row.sms?.error || '')) {
@@ -9152,6 +9156,48 @@ async function notifySmsState(args, row) {
     return { sent: false, reason: 'no-prior-sms-alert' };
   }
   return notifyOnStateChange(args, key, 'healthy', smsSuccessMessage([row]));
+}
+
+async function notifyNaverPhoneAccess(args, phoneVisible, now = Date.now()) {
+  if (!args.telegram || args.dryRun || process.env.TELEGRAM_DRY_RUN === '1') return;
+  const key = 'system:naver-phone-access';
+  const state = await readJsonObject(args.notifyState);
+  const previous = state[key] || {};
+  const at = new Date(now).toISOString();
+  if (phoneVisible === true) {
+    state[key] = { startedAt: previous.startedAt || at, lastVerifiedAt: at };
+    await writeJson(args.notifyState, state);
+    return;
+  }
+
+  const entry = {
+    ...previous,
+    startedAt: previous.startedAt || at,
+    blockedAt: previous.blockedAt || (phoneVisible === false ? at : null),
+  };
+  if (!previous.startedAt || entry.blockedAt !== (previous.blockedAt || null)) {
+    state[key] = entry;
+    await writeJson(args.notifyState, state);
+  }
+
+  const lastActivity = Date.parse(entry.lastVerifiedAt || entry.startedAt);
+  const signature = entry.blockedAt ? 'problem:phone-not-visible'
+    : now - lastActivity >= DAY_MS ? 'warning:phone-unverified-24h' : '';
+  if (!signature || notificationSuppressedByState(entry, signature)) return;
+  const lastAttemptAt = Date.parse(entry.lastAttemptAt || '');
+  if (entry.result?.sent === false && now - lastAttemptAt < SESSION_EXPIRY_NOTIFY_RETRY_MS
+      && (!entry.blockedAt || Date.parse(entry.blockedAt) <= lastAttemptAt)) return;
+
+  const text = entry.blockedAt
+    ? compactNotice('⚠️ 네이버 전화번호 조회 본인 인증 필요', [
+        '예약 상세에서 발송에 필요한 전화번호를 확인하지 못했습니다.',
+        '미니PC 네이버 스마트플레이스 상단의 개인정보 조회에서 본인 인증해 주세요.',
+      ])
+    : compactNotice('⚠️ 네이버 전화번호 조회 인증 상태 확인', [
+        '24시간 동안 자동화에서 전화번호 조회 성공 기록이 없습니다.',
+        '미니PC 네이버 스마트플레이스에서 개인정보 조회가 열리는지 확인해 주세요.',
+      ]);
+  return notifyOnStateChange(args, key, signature, text);
 }
 
 function remoteOutageMessage(errorText, outage) {
@@ -10127,24 +10173,27 @@ async function sendNaverOriginConfirmationSms(args, context, task) {
     businessId: args.naverBusinessId,
   });
   if (skipUnavailableNaverConfirmationSms() && lookup.status === 'not_found' && lookup.reason === NAVER_PHONE_NOT_VISIBLE) {
-    return sendRemoteConfirmationSms(args, {
+    const sms = await sendRemoteConfirmationSms(args, {
       task,
       source: lookup.source,
       confirmationSkipReason: NAVER_PHONE_NOT_VISIBLE,
     });
+    return { ...sms, naverPhoneVisible: false };
   }
   if (lookup.status !== 'found') {
-    return recordRemoteSmsPhoneLookupFailure(args, {
+    const sms = await recordRemoteSmsPhoneLookupFailure(args, {
       task,
       reason: lookup.reason || lookup.status || 'naver-phone-lookup-failed',
       source: lookup.source || 'naver',
     });
+    return lookup.reason === NAVER_PHONE_NOT_VISIBLE ? { ...sms, naverPhoneVisible: false } : sms;
   }
-  return sendRemoteConfirmationSms(args, {
+  const sms = await sendRemoteConfirmationSms(args, {
     task,
     phone: lookup.phone,
     source: lookup.source || 'naver',
   });
+  return { ...sms, naverPhoneVisible: true };
 }
 
 async function sendSpacecloudOriginConfirmationSms(args, context, task) {
@@ -13866,6 +13915,51 @@ async function runNowModeSelfTest() {
       row.platform === 'spacecloud' ? { platform: 'spacecloud', status: 'ready' } : row
     )));
     assert.equal(deliveries.length, 3, 'official maintenance and its recovery must remain silent');
+
+    const phoneKey = 'system:naver-phone-access';
+    const phoneStart = Date.now();
+    await notifyNaverPhoneAccess({ ...notifyArgs, telegram: false }, false, phoneStart);
+    process.env.TELEGRAM_DRY_RUN = '1';
+    await notifyNaverPhoneAccess(notifyArgs, false, phoneStart);
+    delete process.env.TELEGRAM_DRY_RUN;
+    assert.equal((await readJsonObject(notifyArgs.notifyState))[phoneKey], undefined);
+
+    await notifyNaverPhoneAccess(notifyArgs, undefined, phoneStart);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, phoneStart + DAY_MS - 1);
+    assert.equal(deliveries.length, 3);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, phoneStart + DAY_MS);
+    assert.match(deliveries[3].text, /24시간 동안 자동화에서 전화번호 조회 성공 기록이 없습니다/);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, phoneStart + DAY_MS * 2);
+    assert.equal(deliveries.length, 4, 'an idle watcher or restart must not repeat the same reminder');
+
+    const firstBlockedAt = phoneStart + DAY_MS * 2;
+    await notifyNaverPhoneAccess(notifyArgs, false, firstBlockedAt);
+    assert.match(deliveries[4].text, /전화번호 조회 본인 인증 필요/);
+    await notifyNaverPhoneAccess(notifyArgs, false, firstBlockedAt + 1);
+    assert.equal(deliveries.length, 5, 'masking notices are shared across reservations');
+    const verifiedAt = firstBlockedAt + 2;
+    await notifyNaverPhoneAccess(notifyArgs, true, verifiedAt);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, verifiedAt + DAY_MS - 1);
+    assert.equal(deliveries.length, 5, 'a real phone lookup resets the 24-hour window');
+    const phoneState = (await readJsonObject(notifyArgs.notifyState))[phoneKey];
+    assert.equal(phoneState.lastVerifiedAt, new Date(verifiedAt).toISOString());
+    assert.equal(phoneState.blockedAt, undefined);
+
+    rejectDelivery = true;
+    const failureAt = verifiedAt + 1;
+    await notifyNaverPhoneAccess(notifyArgs, false, failureAt);
+    notifyState = await readJsonObject(notifyArgs.notifyState);
+    assert.equal(notifyState[phoneKey].blockedAt, new Date(failureAt).toISOString());
+    assert.equal(notifyState[phoneKey].lastSentAt ?? null, null);
+    notifyState[phoneKey].lastAttemptAt = new Date(failureAt).toISOString();
+    await writeJson(notifyArgs.notifyState, notifyState);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, failureAt + 1);
+    assert.equal(deliveries.length, 6);
+    rejectDelivery = false;
+    await notifyNaverPhoneAccess(notifyArgs, undefined, failureAt + SESSION_EXPIRY_NOTIFY_RETRY_MS);
+    assert.equal(deliveries.length, 7, 'a failed notice is retried without a second booking');
+    assert.match(deliveries[6].text, /전화번호 조회 본인 인증 필요/);
+    assert.deepEqual((await readJsonObject(notifyArgs.notifyState))['reservation:fixture'], initialState['reservation:fixture']);
   } finally {
     globalThis.fetch = originalFetch;
     for (const name of telegramEnvNames) {
@@ -14736,6 +14830,7 @@ async function runWatch(args) {
           }
         }
         const smsRows = smsRowsFromCycle(row);
+        await notifyNaverPhoneAccess(args, row.smsFollowUpTasks?.rows?.[0]?.sms?.naverPhoneVisible);
         for (const smsRow of smsRows) {
           const result = await notifySmsState(args, smsRow);
           if (!result.sent) logLine(`telegram sms state skipped: ${result.reason}`);

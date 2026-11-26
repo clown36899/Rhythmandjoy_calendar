@@ -97,6 +97,18 @@ minutes; preview and disabled Telegram runs do not consume the daily allowance.
 Outage/recovery state entries and reservation/SMS queues retain their existing
 ownership and behavior. See [the policy decision](decisions/2026-09-12-session-expiry-reminders.md).
 
+### Naver reservation phone access
+
+The watcher records successful phone lookups from normal Naver confirmation SMS
+processing. If an exact booking can be read and the phone is unavailable, it
+sends one Telegram notice requesting SmartPlace identity verification. If no
+phone lookup has succeeded within 24 hours of the last success or the start of
+monitoring, it sends a separate notice to check access. This is an observation
+window because Naver does not document whether the booking API renews access.
+A successful lookup resets both notices. The timestamps and deduplication use
+the existing notification file and survive restarts. The watcher does not open
+extra bookings to keep access active.
+
 ## Validation Commands
 
 Run from the Ubuntu device:
