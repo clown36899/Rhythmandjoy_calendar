@@ -226,8 +226,8 @@ export async function selectNaverRoom(page, roomKey, {
   const room = NAVER_ROOMS[roomKey];
   if (!room) throw new Error(`unknown Naver room key: ${roomKey}`);
   const roomButton = page.locator('button[class*="BizItemsTab__product"]').filter({ hasText: room.name });
-  const count = await roomButton.count();
-  if (count !== 1) throw new Error(`Naver room tab count ${count} for ${roomKey}`);
+  // The weekly view can appear before its room tabs. A strict locator still rejects duplicates.
+  await roomButton.waitFor({ state: 'visible', timeout: timeoutMs });
   await roomButton.scrollIntoViewIfNeeded({ timeout: 8000 }).catch(() => {});
   const className = await roomButton.getAttribute('class', { timeout: 5000 }).catch(() => '');
   if (!String(className || '').includes('active')) {

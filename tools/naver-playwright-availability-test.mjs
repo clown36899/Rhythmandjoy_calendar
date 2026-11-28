@@ -512,21 +512,29 @@ test('selects the Naver weekly view by rendered state without blind elapsed wait
   assert.equal(waitCalls[1].options.timeout, 4321);
 });
 
-test('waits for the exact Naver room to become active without a fixed delay', async () => {
+test('waits for the requested Naver room tab to render, then for that room to become active', async () => {
   let activeRoom = 'B홀';
+  let rendered = false;
   let roomClicks = 0;
   const waitCalls = [];
   const roomButton = {
-    count: async () => 1,
-    scrollIntoViewIfNeeded: async () => {},
+    waitFor: async (options) => {
+      assert.deepEqual(options, { state: 'visible', timeout: 4321 });
+      rendered = true;
+    },
+    scrollIntoViewIfNeeded: async () => { assert.equal(rendered, true); },
     getAttribute: async () => 'BizItemsTab__product',
     click: async () => {
+      assert.equal(rendered, true);
       roomClicks += 1;
       activeRoom = 'A홀';
     },
   };
   const page = {
-    locator: () => ({ filter: () => roomButton }),
+    locator: () => ({ filter: ({ hasText }) => {
+      assert.equal(hasText, 'A홀');
+      return roomButton;
+    } }),
     evaluate: async () => activeRoom,
     waitForFunction: async (predicate, expected, options) => {
       waitCalls.push({ predicate, expected, options });
@@ -544,11 +552,11 @@ test('waits for the exact Naver room to become active without a fixed delay', as
   assert.equal(waitCalls[0].options.timeout, 4321);
 });
 
-test('does not click or wait when the requested Naver room is already active', async () => {
+test('does not click or wait for activation when the requested Naver room is already active', async () => {
   let roomClicks = 0;
   let waitCount = 0;
   const roomButton = {
-    count: async () => 1,
+    waitFor: async () => {},
     scrollIntoViewIfNeeded: async () => {},
     getAttribute: async () => 'BizItemsTab__product BizItemsTab__active',
     click: async () => { roomClicks += 1; },
