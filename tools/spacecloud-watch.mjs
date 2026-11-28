@@ -6856,7 +6856,7 @@ function dailyReconcileMessage(data) {
     ? `과거 실패기록 ${archivedFailed.toLocaleString()}건은 현재 반영검사 정상 시 보관값`
     : '';
   return [
-    '✅ 자동화 일일 점검',
+    '📋 자동화 일일 점검',
     new Date().toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }),
     '',
     sessions.length ? sessions.join('\n') : '세션: 기록 없음',
@@ -6871,28 +6871,72 @@ function dailyReconcileMessage(data) {
   ].filter(Boolean).join('\n');
 }
 
-async function maybeSendDailyReconcile(args) {
+async function fetchDailyAlertMessage(args) {
+  const target = await loadCafe24Target(args);
+  const script = `
+set -e
+export RHYTHMJOY_ENV_FILE=${shellQuote(target.SERVER_ENV_FILE)}
+export RHYTHMJOY_ADMIN_API=${shellQuote(path.join(target.APP_ROOT || path.dirname(target.SERVER_ENV_FILE), 'sync-admin/api.php'))}
+${shellQuote(target.PHP_CLI_BIN || 'php')} <<'PHP'
+<?php
+define('RHYTHMJOY_SYNC_ADMIN_LIBRARY_ONLY', true);
+require getenv('RHYTHMJOY_ADMIN_API');
+$pdo = db_connect(read_env_file(getenv('RHYTHMJOY_ENV_FILE')));
+$rows = array();
+foreach (current_admin_alert_candidates($pdo) as $alert) {
+    $rows[] = array_intersect_key($alert, array_flip(array('severity', 'title', 'contextLabel', 'taskId')));
+}
+echo json_encode($rows);
+PHP
+`;
+  return dailyAlertMessage(JSON.parse(runSshScript(target, script)));
+}
+
+function dailyAlertMessage(alerts) {
+  if (!alerts.length) return '';
+  const ordered = [...alerts].sort((a, b) => Number(b.severity === 'critical') - Number(a.severity === 'critical'));
+  const lines = ordered.slice(0, 6).map((alert) => {
+    const task = alert.taskId ? `작업 #${alert.taskId}` : '';
+    const detail = [...new Set([alert.contextLabel, task].filter(Boolean))].join(' · ');
+    return [`${alert.severity === 'critical' ? '🔴' : '🟡'} ${alert.title}`, detail].filter(Boolean).join('\n');
+  });
+  if (ordered.length > lines.length) lines.push(`외 ${ordered.length - lines.length}건`);
+  return compactNotice(`⚠️ 일일 점검 · 미해결 운영 알림 ${alerts.length}건`, [...lines, '자동화 관리패널의 오류·주의 알림에서 확인해주세요.']);
+}
+
+async function maybeSendDailyReconcile(args, {
+  alertMessage = fetchDailyAlertMessage,
+  summaryMessage = async (options) => dailyReconcileMessage(await fetchRemoteDailyReconcile(options)),
+} = {}) {
   if (!args.dailyReconcile || !args.telegram) return;
   const now = kstDateHour();
   if (now.hour < args.dailyReconcileHour) return;
   const state = await readJsonObject(args.dailyReconcileState);
-  if (state.lastSentDate === now.date) return;
-  try {
-    const data = await fetchRemoteDailyReconcile(args);
-    const result = await sendTelegram(args, dailyReconcileMessage(data));
-    await writeJson(args.dailyReconcileState, {
-      lastSentDate: now.date,
-      lastAttemptAt: new Date().toISOString(),
-      result,
-    });
-    if (result.sent) logLine('telegram sent: daily-reconcile');
-  } catch (error) {
-    if (isRetryableRemoteProblem(error)) {
-      logLine(`daily reconcile deferred by remote transport loss: ${String(error?.message || error)}`);
-      return { infrastructureUnavailable: true, infrastructureError: error };
+  const notices = [
+    { name: 'daily-alert', message: alertMessage, date: 'alertCheckedDate', attempt: 'alertAttemptAt', result: 'alertResult' },
+    { name: 'daily-reconcile', message: summaryMessage, date: 'lastSentDate', attempt: 'lastAttemptAt', result: 'result' },
+  ];
+  for (const notice of notices) {
+    const previous = state[notice.result];
+    if (state[notice.date] === now.date && (previous?.sent !== false || previous.reason === 'no-active-alerts')) continue;
+    if (previous?.sent === false && previous.reason !== 'no-active-alerts'
+      && Date.now() - Date.parse(state[notice.attempt]) < 5 * 60 * 1000) continue;
+    state[notice.attempt] = new Date().toISOString();
+    try {
+      const message = await notice.message(args);
+      const result = message ? await sendTelegram(args, message) : { sent: false, reason: 'no-active-alerts' };
+      state[notice.result] = result;
+      if (!message || result.sent) state[notice.date] = now.date;
+      if (result.sent) logLine(`telegram sent: ${notice.name} ${telegramDeliverySummary(result)}`);
+    } catch (error) {
+      if (isRetryableRemoteProblem(error)) {
+        logLine(`${notice.name} deferred by remote transport loss: ${String(error?.message || error)}`);
+        return { infrastructureUnavailable: true, infrastructureError: error };
+      }
+      state[notice.result] = { sent: false, reason: String(error?.message || error) };
+      logLine(`${notice.name} failed: ${state[notice.result].reason}`);
     }
-    logLine(`daily reconcile failed: ${String(error?.message || error)}`);
-    return { error: String(error?.message || error) };
+    await writeJson(args.dailyReconcileState, state);
   }
 }
 
@@ -13960,6 +14004,47 @@ async function runNowModeSelfTest() {
     assert.equal(deliveries.length, 7, 'a failed notice is retried without a second booking');
     assert.match(deliveries[6].text, /전화번호 조회 본인 인증 필요/);
     assert.deepEqual((await readJsonObject(notifyArgs.notifyState))['reservation:fixture'], initialState['reservation:fixture']);
+
+    const dailyArgs = { ...notifyArgs, dailyReconcile: true, dailyReconcileHour: 0, dailyReconcileState: path.join(expiryTestDir, 'daily.json') };
+    const today = kstDateHour().date;
+    let activeAlerts = [
+      { severity: 'warning', title: '예약 문자 처리 대기', contextLabel: '작업 #123', taskId: 123 },
+      { severity: 'critical', title: '네이버 예약 차단 확인 필요', contextLabel: 'E홀 00:00-06:00', taskId: 123 },
+    ];
+    const dailyMessages = {
+      alertMessage: () => dailyAlertMessage(activeAlerts),
+      summaryMessage: () => dailyReconcileMessage({}),
+    };
+    const dailyStart = deliveries.length;
+    await maybeSendDailyReconcile(dailyArgs, dailyMessages);
+    const [warning, summary] = deliveries.slice(dailyStart);
+    assert.match(warning.text, /^⚠️.*2건\n🔴 네이버 예약 차단 확인 필요\nE홀 00:00-06:00 · 작업 #123\n🟡 예약 문자 처리 대기\n작업 #123\n/);
+    assert.match(summary.text, /^📋 자동화 일일 점검/);
+    await maybeSendDailyReconcile(dailyArgs, dailyMessages);
+    assert.equal(deliveries.length, dailyStart + 2, 'a restart must not repeat either delivery');
+
+    // An older installation may already have sent today's summary before the warning was introduced.
+    await writeJson(dailyArgs.dailyReconcileState, { lastSentDate: today, result: { sent: true } });
+    rejectDelivery = true;
+    await maybeSendDailyReconcile(dailyArgs, dailyMessages);
+    const failedDaily = await readJsonObject(dailyArgs.dailyReconcileState);
+    assert.equal(failedDaily.alertCheckedDate, undefined);
+    assert.equal(failedDaily.lastSentDate, today);
+    rejectDelivery = false;
+    await maybeSendDailyReconcile(dailyArgs, dailyMessages);
+    assert.equal(deliveries.length, dailyStart + 3, 'defer retry after Telegram rejected the warning');
+    failedDaily.alertAttemptAt = '2000-01-01T00:00:00Z';
+    await writeJson(dailyArgs.dailyReconcileState, failedDaily);
+    await maybeSendDailyReconcile(dailyArgs, dailyMessages);
+    assert.equal(deliveries.length, dailyStart + 4);
+    assert.match(deliveries.at(-1).text, /^⚠️/);
+
+    activeAlerts = [];
+    await writeJson(dailyArgs.dailyReconcileState, { lastSentDate: '2000-01-01', alertCheckedDate: '2000-01-01' });
+    await maybeSendDailyReconcile(dailyArgs, dailyMessages);
+    await maybeSendDailyReconcile(dailyArgs, dailyMessages);
+    assert.equal(deliveries.length, dailyStart + 5, 'a healthy day sends only the summary');
+    assert.match(deliveries.at(-1).text, /^📋/);
   } finally {
     globalThis.fetch = originalFetch;
     for (const name of telegramEnvNames) {
@@ -14162,7 +14247,7 @@ async function runNowModeSelfTest() {
       'only the current claim owner can checkpoint or finish a task',
       'task rows are claimed one at a time so untouched rows never remain running',
       'new platform work is processed in source-received order',
-      'daily reconcile message renders with log hint',
+      'daily summary and active alert have independent delivery, retry and restart checkpoints',
       'admin DB reservations rotate through actual Naver and SpaceCloud state inspection',
       'admin platform audits exclude reservations whose end time is already past',
       'admin platform audit results and audit failures persist to the DB-backed alert center before checkpointing independently of Telegram',
