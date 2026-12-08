@@ -195,7 +195,7 @@ summary::-webkit-details-marker{display:none}
  .detail summary{column-gap:6px}
  .detail .agent-name{font-size:11px}
 }
-.mode-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;margin-top:14px}
+.mode-options{display:grid;grid-template-columns:1fr 1.15fr 1.25fr;gap:12px;align-items:end;margin-top:14px}
 #preset{font-weight:600;background:#f9f7fe;color:#6337a6;border-color:#ded4f0}
 #office{overflow:hidden;text-overflow:ellipsis}
 .find{margin-top:12px}
@@ -205,7 +205,10 @@ summary::-webkit-details-marker{display:none}
 .thumb img.ready{opacity:1}
 article{content-visibility:auto;contain-intrinsic-size:auto 130px}
 @media(max-width:820px){
- .mode-options{gap:8px}
+ .mode-options{grid-template-columns:1fr 1fr;gap:8px}
+ .kind-field{display:flex;grid-column:1/-1;align-items:center;gap:12px}
+ .kind-field label{margin:0 0 0 2px;flex:none}
+ .kind-field select{flex:1}
  #preset{text-overflow:ellipsis}
  .find{margin:9px 0}
  article{contain-intrinsic-size:auto 175px}
@@ -266,6 +269,14 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
  </div>
 </div>
 <div class="mode-options">
+ <div class="field kind-field">
+  <label for="kind">매물 유형</label>
+  <select id="kind">
+   <option value="">전체 유형</option>
+   <option value="home">주택</option>
+   <option value="officetel">오피스텔</option>
+  </select>
+ </div>
  <div class="field">
   <label for="office">부동산 선택</label>
   <select id="office"><option value="">전체 부동산 · 직거래</option><option value="direct">직거래만</option><option value="unknown">사무소 미확인</option></select>
@@ -338,13 +349,14 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
 <div class="views"><button id="clearOffice" hidden></button>
 <select id="sort" aria-label="정렬"><option value="priority">새 매물 우선</option><option value="std">노선 순</option><option value="cost">월 합계 낮은 순</option><option value="rent">월세 낮은 순</option><option value="dep">보증금 낮은 순</option><option value="walk">도보 짧은 순</option><option value="dist">직선거리 짧은 순</option><option value="area">전용 넓은 순</option><option value="rooms">방 많은 순</option><option value="floor">지상 낮은 층순</option><option value="date">표시일 최신 순</option></select></div>
 </div>
-<section class="results" aria-label="매물 목록"><div id="body"></div><div id="empty" hidden>조건에 맞는 매물이 없습니다. 역이나 필터를 바꿔 보세요.<button id="allMatches" hidden></button></div></section>
+<section class="results" aria-label="매물 목록"><div id="body"></div><div id="empty" hidden><span id="emptyText"></span><button id="allMatches" hidden></button></div></section>
 <div class="foot"><button id="prev">이전</button><span id="page"></span><button id="next">다음</button></div>
 <p class="note">두 조건 중 하나를 충족하는 광고를 중복 없이 표시합니다. ‘이번에 찾은 매물’은 직전 목록에 없던 매물입니다. 금액 단위는 만 원입니다.</p>
 <p class="note">월 합계는 월세와 표시 관리비를 더한 금액입니다. 공과금과 주차비는 별도일 수 있습니다. 사진을 누르면 원문이 열립니다.</p>
 <p class="note">광고 기준 목록이며 실제 공실과 계약 가능 여부는 원문에서 확인해 주세요. 사진이 없거나 불러올 수 없으면 원문 링크가 표시됩니다.</p>
 <details id="about"><summary>검색 범위와 자료 읽는 법</summary>
-<p>강서권은 신정역과 목동역을 포함해 5호선 방화역부터 오목교역까지로 정했습니다. 매물은 강서구와 양천구에 있습니다. 2026년 12월 8일에 확인한 집토스·자리톡·피터팬·당근부동산 광고 기준입니다. 공개된 용도가 주택인 매물만 남기고 상가·상가주택·근린생활시설, 지하·반지하, 예약 표시 광고를 제외했습니다. 공실과 계약 가능 여부는 원문에서 다시 확인해 주세요.</p>
+<p>강서권은 신정역과 목동역을 포함해 5호선 방화역부터 오목교역까지로 정했습니다. 매물은 강서구와 양천구에 있습니다. 2026년 12월 8일에 확인한 집토스·자리톡·피터팬·당근부동산 광고 기준입니다. 상가·상가주택·근린생활시설, 지하·반지하, 예약 표시 광고를 제외했습니다. 공실과 계약 가능 여부는 원문에서 다시 확인해 주세요.</p>
+<p>주거용 오피스텔도 주택과 같은 보증금·월세·방 수 조건으로 확인합니다. 오피스텔은 전용면적으로만 비교하며, 전용 10평 미만이거나 예산을 초과한 광고는 포함하지 않습니다. 0건은 확인한 공개 광고 중 조건에 맞는 매물이 없다는 뜻입니다.</p>
 <p>우선 매물은 도보 10분 이내 또는 역에서 직선 800m 이내입니다. 도보 11~15분, 직선 801~1,200m, 90일을 넘긴 광고와 권리·구조·면적 등을 더 확인해야 하는 광고는 ‘확인 필요’에서 봅니다. ‘목록 후보’에는 전용면적 여부를 확인할 수 없는 광고가 있습니다.</p>
 <p>두 예산 조건은 월세만 비교합니다. ‘늘린 예산으로 추가된 매물만’을 선택하면 확대 조건 중 보증금이 5,000만 원을 넘거나 월세가 90만 원을 넘는 집만 남습니다. 보증금이 정확히 8,000만 원인 광고는 제외했습니다.</p>
 <p>위치가 가려지거나 환승역 출입구가 멀면 실제 거리와 차이가 납니다. 도보 시간은 당근의 위치 탭에 따랐습니다. 직선거리는 공개 좌표와 집토스 역 좌표로 추정했습니다. 기준 역은 한 곳만 지정했습니다. 역을 선택하면 해당 역의 검색 링크도 보입니다.</p>
@@ -510,18 +522,25 @@ function filter(){
   min>max?'최대 평수를 최소 평수 이상으로 설정해 주세요.':
   high&&Number(low)>Number(high)?'최대 층을 최소 층 이상으로 설정해 주세요.':'';
  $('warning').hidden=!error;$('warning').textContent=error;
- const eligible=error?[]:rows.filter(x=>
+ const kind=$('kind');
+ const candidates=error?[]:rows.filter(x=>
   withinBudget(x,budget)&&(!freshOnly||x.fresh)&&
   (!activeOffice||activeOffice===x.agent)&&
   (!st||x.st===st||includeNear&&x.alt[st]!=null)&&
   (!costOnly||money(x)!=null&&money(x)<=90)&&
   matchRoom(x,room)&&matchFloor(x.level,low,high)&&
-  x.py>=10&&(x.atype==='전용'||listed&&['공급','표기'].includes(x.atype))&&
+  x.py>=10&&(x.atype==='전용'||listed&&x.ty!=='오피스텔'&&['공급','표기'].includes(x.atype))&&
   (isNaN(min)||x.py>=min)&&(isNaN(max)||x.py<=max)&&
   (!walkOnly||x.walk&&x.walk<=10&&(!st||st===x.st))&&
   (!withPhoto||x.photo&&!failed.has(x.photo))&&
   q.every(t=>!t||x.search.includes(t))
  );
+ const homes=candidates.filter(x=>x.ty!=='오피스텔');
+ const officetels=candidates.filter(x=>x.ty==='오피스텔');
+ kind.options[1].text='주택 '+num(unique(homes).length)+'건';
+ kind.options[2].text='오피스텔 '+num(unique(officetels).length)+'건';
+ kind.options[0].text=kind.options[1].text+' · '+kind.options[2].text;
+ const eligible=kind.value==='officetel'?officetels:kind.value==='home'?homes:candidates;
  const full=unique(eligible);
  [...$('tabs').children].forEach((b,i)=>b.querySelector('span').textContent=num(i===3?full.length:full.filter(x=>x.cls===i).length));
  const selected=state?unique(eligible.filter(x=>x.state===state)):full;
@@ -640,6 +659,7 @@ function mountImages(root){
 function show(){
  $('count').textContent=num(filtered.length)+'건';
  $('empty').hidden=filtered.length!==0;
+ $('emptyText').textContent=$('kind').value==='officetel'?'선택한 조건을 충족하는 주거용 오피스텔이 없습니다.':'조건에 맞는 매물이 없습니다. 역이나 필터를 바꿔 보세요.';
  observer?.disconnect();
  $('body').innerHTML=(pages[page]||[]).map(agencySection).join('');
  mountImages($('body'));
@@ -665,7 +685,7 @@ function applyOptions(params){
  changeTab(params.get('state')||'');
 }
 function updateOption(el){
- if(el.id==='budget'||el.id==='freshOnly'){
+ if(el.id==='budget'||el.id==='freshOnly'||el.id==='kind'){
   tab=3;changeTab();return;
  }
  if(['minArea','maxArea','basis','floor','maxFloor','rooms','cost','walk'].includes(el.id))$('preset').value='';
