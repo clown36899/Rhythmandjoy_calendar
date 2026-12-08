@@ -1,5 +1,5 @@
 <?php
-// PHP 5.4 on Cafe24. Neither the invitation key nor the database is in the web root.
+// PHP 5.4 on Cafe24. Ratings are shared by all visitors. SQLite stays outside the web root.
 ini_set('display_errors', '0');
 header('Content-Type: application/json; charset=UTF-8');
 header('Cache-Control: no-store, private');
@@ -12,15 +12,13 @@ function reply($code, $data) {
 }
 
 $dir = dirname(__DIR__) . '/line5-private';
-$hash = @file_get_contents($dir . '/access.sha256');
-if (!$hash) reply(503, array('error'=>'unavailable'));
-$key = isset($_SERVER['HTTP_X_RENT_KEY']) ? $_SERVER['HTTP_X_RENT_KEY'] : '';
-if (!preg_match('/^[a-f0-9]{32}$/D', $key) || hash('sha256', $key) !== trim($hash)) {
-    reply(403, array('error'=>'access'));
-}
 $method = $_SERVER['REQUEST_METHOD'];
 if ($method !== 'GET' && $method !== 'POST') reply(405, array('error'=>'method'));
 if ($method === 'POST') {
+    // Reject writes initiated by another website. Older browsers still need a JSON request.
+    if (isset($_SERVER['HTTP_SEC_FETCH_SITE']) && $_SERVER['HTTP_SEC_FETCH_SITE'] === 'cross-site') {
+        reply(403, array('error'=>'origin'));
+    }
     $type = isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] :
         (isset($_SERVER['HTTP_CONTENT_TYPE']) ? $_SERVER['HTTP_CONTENT_TYPE'] : '');
     if (strtolower(trim(strtok($type, ';'))) !== 'application/json') {

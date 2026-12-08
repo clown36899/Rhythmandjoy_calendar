@@ -426,9 +426,7 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
 <div id="jump"></div>
 <div class="voteBar">
  <b>조이 · 슬기 별점</b>
- <span id="voteStatus" role="status">두 분의 공유 링크로 연결하면 기록할 수 있습니다.</span>
- <button id="joinVotes" type="button">별점 연결</button>
- <button id="shareVotes" type="button" hidden>공유 링크 복사</button>
+ <span id="voteStatus" role="status">별점을 불러오는 중…</span>
  <button id="reloadVotes" type="button" hidden>다시 불러오기</button>
 </div>
 </section>
@@ -853,7 +851,7 @@ document.addEventListener('dragstart',e=>e.preventDefault());
 // Each set of alternative ads keeps the first published source ID when filtering changes the visible card.
 const homeKey=x=>{const first=related(x)[0];return first.src+'-'+first.id};
 const raters={joy:'조이',seulgi:'슬기'},votes=new Map(),saving=new Set();
-let access='',connected=false,loading=false;
+let votesReady=false,loading=null;
 const voteId=(x,who)=>homeKey(x)+'/'+who;
 const vote=(x,who)=>votes.get(voteId(x,who))||{score:0,version:0};
 function ratingOrder(x,k){
@@ -886,25 +884,22 @@ function paintVotes(){
 function voteStatus(msg,bad=false){
  $('voteStatus').textContent=msg;
  $('voteStatus').classList.toggle('error',bad);
- $('shareVotes').hidden=!connected;
- $('joinVotes').hidden=connected;
  $('reloadVotes').hidden=!bad;
 }
 async function ratingRequest(body){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),9000);
  try{
   const res=await fetch('line5_ratings.php',{method:body?'POST':'GET',cache:'no-store',signal:ctrl.signal,
-   headers:{'X-Rent-Key':access,...(body?{'Content-Type':'application/json'}:{})},
+   mode:'same-origin',headers:body?{'Content-Type':'application/json'}:{},
    body:body?JSON.stringify(body):undefined});
   if(!res.ok)throw res.status;
   return await res.json();
  }finally{clearTimeout(timer)}
 }
-async function loadVotes(){
- if(!access||loading||document.hidden)return;
- loading=true;
- try{
-  const {ratings}=await ratingRequest();
+function loadVotes(){
+ // A star clicked during the first read must use the stored version, even on a slow connection.
+ if(loading)return loading;
+ loading=ratingRequest().then(({ratings})=>{
   if(!ratings||typeof ratings!=='object')throw Error();
   for(const [id,values] of Object.entries(ratings)){
    for(const [who,v] of Object.entries(values)){
@@ -912,39 +907,31 @@ async function loadVotes(){
     if(v.version>(votes.get(k)?.version||0))votes.set(k,v);
    }
   }
-  const first=!connected;connected=true;
-  try{localStorage.setItem('line5.shared',access)}catch{}
-  if(first&&['both','joy','seulgi'].includes($('sort').value))filter();
+  const first=!votesReady;votesReady=true;
+  if(first&&!saving.size&&['both','joy','seulgi'].includes($('sort').value))filter();
   else paintVotes();
   if(!saving.size)voteStatus('각자 이름 옆의 별을 누르면 저장됩니다.');
- }catch(e){
-  if(e===403){connected=false;access='';votes.clear();paintVotes();try{localStorage.removeItem('line5.shared')}catch{}}
-  voteStatus(e===403?'공유 링크를 다시 확인해 주세요.':'별점 불러오기 실패',e!==403);
- }finally{loading=false}
+ }).catch(()=>{
+  voteStatus('별점을 불러오지 못했습니다. 다시 시도해 주세요.',true);
+ }).finally(()=>{loading=null});
+ return loading;
 }
-function joinVotes(){
- const v=prompt('조이와 슬기가 함께 쓰는 별점 공유 링크를 붙여 넣어 주세요.');
- if(!v)return;
- const m=v.trim().match(/(?:^|[#&]rate=)([a-f0-9]{32})$/);
- if(!m){voteStatus('별점 공유 링크를 확인해 주세요.');return}
- access=m[1];loadVotes();
-}
-$('joinVotes').onclick=joinVotes;
 $('reloadVotes').onclick=loadVotes;
-$('shareVotes').onclick=async()=>{
- const link=location.origin+location.pathname+'#rate='+access;
- try{await navigator.clipboard.writeText(link);voteStatus('공유 링크를 복사했습니다. 두 분만 사용하세요.')}
- catch{prompt('이 링크를 가진 사람은 두 명의 별점을 보고 수정할 수 있습니다.',link)}
-};
 $('body').addEventListener('click',async e=>{
  const btn=e.target.closest('.rater button');if(!btn)return;
  const box=btn.closest('.ratings'),x=rows[box.dataset.row],who=btn.closest('.rater').dataset.who;
  const id=voteId(x,who),score=Number(btn.dataset.value),msg=box.querySelector('.voteMsg');
- if(!connected){if(access){await loadVotes();if(!connected)return}else{joinVotes();return}}
- const current=vote(x,who);
- if(saving.has(id)||score===current.score)return;
+ if(saving.has(id)||votesReady&&score===vote(x,who).score)return;
  saving.add(id);paintVotes();msg.textContent=raters[who]+' 저장 중…';msg.classList.remove('error');
  try{
+  if(!votesReady)await loadVotes();
+  if(!votesReady){
+   msg.classList.add('error');msg.textContent='별점을 불러오지 못했습니다. 별을 다시 눌러 주세요.';return;
+  }
+  const current=vote(x,who);
+  if(score===current.score){
+   msg.textContent=raters[who]+' '+score+'점 저장됨';voteStatus('별점을 불러왔습니다.');return;
+  }
   const v=await ratingRequest({home:homeKey(x),who,score,version:current.version});
   if(v.score!==score||v.version!==current.version+1)throw Error();
   if(v.version>=(votes.get(id)?.version||0))votes.set(id,v);
@@ -958,20 +945,14 @@ $('body').addEventListener('click',async e=>{
   saving.delete(id);paintVotes();
  }
 });
-function connectVotes(){
- const k=new URLSearchParams(location.hash.slice(1)).get('rate');
- if(k&&/^[a-f0-9]{32}$/.test(k))access=k;
- if(!access)try{access=localStorage.getItem('line5.shared')||''}catch{}
- if(access)loadVotes();
-}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadVotes()});
-setInterval(()=>{if(connected&&!document.hidden)loadVotes()},30000);
+setInterval(()=>{if(!document.hidden)loadVotes()},30000);
 
 // Previously shared filter links still open in the same controls.
 function restore(){
- connectVotes();
  applyOptions(new URLSearchParams(location.hash.slice(1)));
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
+ loadVotes();
 }
 window.addEventListener('hashchange',restore);
 restore();
