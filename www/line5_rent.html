@@ -245,6 +245,47 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
  .labels{display:grid;grid-template-columns:1fr 1fr;column-gap:6px}
  #nearby{grid-column:1/-1}
 }
+.voteBar,.ratings,.rater{display:flex;align-items:center}
+.voteBar{border-top:1px solid var(--line);padding-top:12px;margin-top:14px;gap:6px 12px;flex-wrap:wrap;font-size:13px;color:var(--dim)}
+.voteBar b{color:var(--ink)}
+.voteBar button{height:29px;color:var(--accent);font-size:12px;padding:0 9px;border-radius:7px}
+.voteBar #voteStatus{margin-right:auto}
+.ratings{gap:4px 16px;margin:9px 0 0 114px;flex-wrap:wrap}
+.rater{font-size:12px;line-height:1;--tone:#7041ba}
+.rater.seulgi{--tone:#017564}
+.rater b{margin-right:6px;color:var(--tone);font-weight:700}
+.rater button{border:0;padding:0;background:transparent;width:26px;height:30px;color:#a1a6b9;touch-action:manipulation}
+.rater .star svg{fill:transparent}
+.rater .star.filled,.rater .star:focus-visible{color:var(--tone)}
+.rater .star.filled svg{fill:currentColor}
+.rater button:disabled{opacity:.52}
+.rater .unrate{font-size:18px;width:21px;color:var(--dim)}
+.unrate[hidden]{display:none}
+.voteMsg{color:var(--dim);font-size:11px}
+.voteMsg:empty{display:none}
+.voteBar .error,.voteMsg.error{color:#aa3b18}
+@media(hover:hover){.rater .star:hover{background:var(--wash);color:var(--tone)}}
+@media(max-width:820px){
+ .ratings{margin-left:0;gap:3px 14px;justify-content:flex-start}
+ .rater button{width:25px;height:32px}
+ .rater .unrate{width:18px}
+ .voteBar{font-size:12px;gap:6px 9px}
+ .voteBar #voteStatus{order:3;flex-basis:100%}
+ .voteBar b{margin-right:auto}
+}
+@media(max-width:420px){
+ .ratings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px}
+ .rater b{font-size:11px;margin-right:3px;white-space:nowrap}
+ .rater .star{flex:1;max-width:27px}
+ .rater .star svg{width:min(100%,18px)}
+ .rater .unrate{flex:none;width:15px}
+ .voteMsg{grid-column:1/-1}
+}
+@media(max-width:356px){
+ .ratings{display:flex;flex-wrap:wrap;gap:0}
+ .rater{width:100%}
+ .rater .star{max-width:33px}
+}
 </style>
 </head>
 <body>
@@ -349,10 +390,17 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
  <label id="nearby" style="display:none"><input id="alt" type="checkbox">선택 역에서 직선 1,200m 이내도 포함</label>
 </div>
 <div id="jump"></div>
+<div class="voteBar">
+ <b>조이 · 슬기 별점</b>
+ <span id="voteStatus" role="status">두 분의 공유 링크로 연결하면 기록할 수 있습니다.</span>
+ <button id="joinVotes" type="button">별점 연결</button>
+ <button id="shareVotes" type="button" hidden>공유 링크 복사</button>
+ <button id="reloadVotes" type="button" hidden>다시 불러오기</button>
+</div>
 </section>
 <div class="bar controls"><div><b id="count" aria-live="polite"></b><span>단위 만 원</span><span id="merged"></span></div>
 <div class="views"><button id="clearOffice" hidden></button>
-<select id="sort" aria-label="정렬"><option value="priority">새 매물 우선</option><option value="std">노선 순</option><option value="cost">월 합계 낮은 순</option><option value="rent">월세 낮은 순</option><option value="dep">보증금 낮은 순</option><option value="walk">도보 짧은 순</option><option value="dist">직선거리 짧은 순</option><option value="area">전용 넓은 순</option><option value="rooms">방 많은 순</option><option value="floor">지상 낮은 층순</option><option value="date">표시일 최신 순</option></select></div>
+<select id="sort" aria-label="정렬"><option value="priority">새 매물 우선</option><option value="both">두 사람 평균순</option><option value="joy">조이 별점순</option><option value="seulgi">슬기 별점순</option><option value="std">노선 순</option><option value="cost">월 합계 낮은 순</option><option value="rent">월세 낮은 순</option><option value="dep">보증금 낮은 순</option><option value="walk">도보 짧은 순</option><option value="dist">직선거리 짧은 순</option><option value="area">전용 넓은 순</option><option value="rooms">방 많은 순</option><option value="floor">지상 낮은 층순</option><option value="date">표시일 최신 순</option></select></div>
 </div>
 <section class="results" aria-label="매물 목록"><div id="body"></div><div id="empty" hidden><span id="emptyText"></span><button id="allMatches" hidden></button></div></section>
 <div class="foot"><button id="prev">이전</button><span id="page"></span><button id="next">다음</button></div>
@@ -560,6 +608,8 @@ function filter(){
  if(k==='priority'){
   const rank=x=>x.cls*4+(withinBudget(x,'extra')?0:x.fresh?1:2);
   filtered.sort((a,b)=>rank(a)-rank(b)||(a.state==='가격 비교'&&b.state==='가격 비교'?a.rent-b.rent:Number(!!b.office)-Number(!!a.office)));
+ }else if(['both','joy','seulgi'].includes(k)){
+  filtered.sort((a,b)=>ratingOrder(b,k)-ratingOrder(a,k));
  }else if(k!=='std'){
   const score=x=>k==='cost'?money(x)??1e9:k==='date'?-(Number(x.date.replaceAll('-',''))||0):
    k==='area'?x.atype==='전용'&&x.py?-x.py:1e9:k==='rooms'?-(x.roomCount??0):
@@ -629,7 +679,7 @@ function renderRow(x){
  '<div class="locbox"><div class="loc"><strong>'+safe(x.st)+'역</strong><span class="badge'+(x.walk?'':' mute')+'">'+safe(distance)+'</span>'+badge+'</div><div class="addr">'+safe(x.addr||'주소 확인')+'</div></div>'+
  '<div class="params"><span class="spec">'+safe(spec)+'</span><div class="small"><span class="measure">'+safe(area)+'</span> · '+safe(x.fl||'층 미상')+'</div></div>'+
  '<div class="charge"><div class="price"><small>보증금 / 월세</small>'+num(x.dep)+' / '+num(x.rent)+'</div><div class="small">'+fees+cost+'</div></div></div>'+
- '<div class="cta"><a draggable="false" target="_blank" rel="noopener noreferrer" href="'+safe(x.url)+'" aria-label="'+safe(x.src+' '+x.id+' 매물 원문 열기')+'">'+safe(x.src)+arrow+'</a><small>'+safe(x.id)+'</small></div></div>'+details(x,more)+'</article>';
+ '<div class="cta"><a draggable="false" target="_blank" rel="noopener noreferrer" href="'+safe(x.url)+'" aria-label="'+safe(x.src+' '+x.id+' 매물 원문 열기')+'">'+safe(x.src)+arrow+'</a><small>'+safe(x.id)+'</small></div></div>'+details(x,more)+ratingMarkup(x)+'</article>';
 }
 function officeInfo(o){
  if(!o)return '';
@@ -673,6 +723,7 @@ function show(){
  $('emptyText').textContent=tab===2&&$('budget').value!=='all'?'보증금 · 월세 조건에서 ‘전체 · 가격 비교 포함’을 선택하면 비교용 매물이 표시됩니다.':$('kind').value==='officetel'?'선택한 조건을 충족하는 주거용 오피스텔이 없습니다.':'조건에 맞는 매물이 없습니다. 역이나 필터를 바꿔 보세요.';
  observer?.disconnect();
  $('body').innerHTML=(pages[page]||[]).map(agencySection).join('');
+ paintVotes();
  mountImages($('body'));
  $('page').textContent=(pages.length?page+1:0)+' / '+pages.length;
  $('prev').disabled=!page;
@@ -726,8 +777,126 @@ $('body').addEventListener('click',event=>{
 });
 $('clearOffice').onclick=()=>{$('office').value='';filter()};
 document.addEventListener('dragstart',e=>e.preventDefault());
+// Each set of alternative ads keeps the first published source ID when filtering changes the visible card.
+const homeKey=x=>{const first=related(x)[0];return first.src+'-'+first.id};
+const raters={joy:'조이',seulgi:'슬기'},votes=new Map(),saving=new Set();
+let access='',connected=false,loading=false;
+const voteId=(x,who)=>homeKey(x)+'/'+who;
+const vote=(x,who)=>votes.get(voteId(x,who))||{score:0,version:0};
+function ratingOrder(x,k){
+ const a=vote(x,'joy').score,b=vote(x,'seulgi').score;
+ return k==='joy'?a:k==='seulgi'?b:(a&&b?(a+b)/2:0);
+}
+const starShape='<svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="M12 2.5 15.1 8.7 22 9.7 17 14.6 18.2 21.5 12 18.2 5.8 21.5 7 14.6 2 9.7 8.9 8.7Z" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"/></svg>';
+function ratingMarkup(x){
+ return '<div class="ratings" data-row="'+x.index+'">'+Object.entries(raters).map(([who,name])=>
+  '<div class="rater '+who+'" data-who="'+who+'" role="group" aria-label="'+name+' 별점"><b>'+name+'</b>'+
+  [1,2,3,4,5].map(n=>'<button type="button" class="star" data-value="'+n+'" aria-label="'+name+' '+n+'점" aria-pressed="false">'+starShape+'</button>').join('')+
+  '<button type="button" class="unrate" data-value="0" title="'+name+' 별점 지우기" aria-label="'+name+' 별점 지우기" hidden>×</button></div>').join('')+
+  '<small class="voteMsg" role="status"></small></div>';
+}
+function paintVotes(){
+ for(const box of $('body').querySelectorAll('.ratings')){
+  const x=rows[box.dataset.row];
+  for(const group of box.querySelectorAll('.rater')){
+   const who=group.dataset.who,n=vote(x,who).score,busy=saving.has(voteId(x,who));
+   group.setAttribute('aria-label',raters[who]+' 별점 · '+(n?n+'점':'미평가'));
+   for(const b of group.querySelectorAll('.star')){
+    b.classList.toggle('filled',Number(b.dataset.value)<=n);
+    b.setAttribute('aria-pressed',String(Number(b.dataset.value)===n));
+    b.disabled=busy;
+   }
+   const clear=group.querySelector('.unrate');clear.hidden=!n;clear.disabled=busy;
+  }
+ }
+}
+function voteStatus(msg,bad=false){
+ $('voteStatus').textContent=msg;
+ $('voteStatus').classList.toggle('error',bad);
+ $('shareVotes').hidden=!connected;
+ $('joinVotes').hidden=connected;
+ $('reloadVotes').hidden=!bad;
+}
+async function ratingRequest(body){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),9000);
+ try{
+  const res=await fetch('line5_ratings.php',{method:body?'POST':'GET',cache:'no-store',signal:ctrl.signal,
+   headers:{'X-Rent-Key':access,...(body?{'Content-Type':'application/json'}:{})},
+   body:body?JSON.stringify(body):undefined});
+  if(!res.ok)throw res.status;
+  return await res.json();
+ }finally{clearTimeout(timer)}
+}
+async function loadVotes(){
+ if(!access||loading||document.hidden)return;
+ loading=true;
+ try{
+  const {ratings}=await ratingRequest();
+  if(!ratings||typeof ratings!=='object')throw Error();
+  for(const [id,values] of Object.entries(ratings)){
+   for(const [who,v] of Object.entries(values)){
+    const k=id+'/'+who;
+    if(v.version>(votes.get(k)?.version||0))votes.set(k,v);
+   }
+  }
+  const first=!connected;connected=true;
+  try{localStorage.setItem('line5.shared',access)}catch{}
+  if(first&&['both','joy','seulgi'].includes($('sort').value))filter();
+  else paintVotes();
+  if(!saving.size)voteStatus('각자 이름 옆의 별을 누르면 저장됩니다.');
+ }catch(e){
+  if(e===403){connected=false;access='';votes.clear();paintVotes();try{localStorage.removeItem('line5.shared')}catch{}}
+  voteStatus(e===403?'공유 링크를 다시 확인해 주세요.':'별점 불러오기 실패',e!==403);
+ }finally{loading=false}
+}
+function joinVotes(){
+ const v=prompt('조이와 슬기가 함께 쓰는 별점 공유 링크를 붙여 넣어 주세요.');
+ if(!v)return;
+ const m=v.trim().match(/(?:^|[#&]rate=)([a-f0-9]{32})$/);
+ if(!m){voteStatus('별점 공유 링크를 확인해 주세요.');return}
+ access=m[1];loadVotes();
+}
+$('joinVotes').onclick=joinVotes;
+$('reloadVotes').onclick=loadVotes;
+$('shareVotes').onclick=async()=>{
+ const link=location.origin+location.pathname+'#rate='+access;
+ try{await navigator.clipboard.writeText(link);voteStatus('공유 링크를 복사했습니다. 두 분만 사용하세요.')}
+ catch{prompt('이 링크를 가진 사람은 두 명의 별점을 보고 수정할 수 있습니다.',link)}
+};
+$('body').addEventListener('click',async e=>{
+ const btn=e.target.closest('.rater button');if(!btn)return;
+ const box=btn.closest('.ratings'),x=rows[box.dataset.row],who=btn.closest('.rater').dataset.who;
+ const id=voteId(x,who),score=Number(btn.dataset.value),msg=box.querySelector('.voteMsg');
+ if(!connected){if(access){await loadVotes();if(!connected)return}else{joinVotes();return}}
+ const current=vote(x,who);
+ if(saving.has(id)||score===current.score)return;
+ saving.add(id);paintVotes();msg.textContent=raters[who]+' 저장 중…';msg.classList.remove('error');
+ try{
+  const v=await ratingRequest({home:homeKey(x),who,score,version:current.version});
+  if(v.score!==score||v.version!==current.version+1)throw Error();
+  if(v.version>=(votes.get(id)?.version||0))votes.set(id,v);
+  msg.textContent=raters[who]+(score?' '+score+'점 저장됨':' 별점 지움');
+  voteStatus('별점 저장됨');
+ }catch(e){
+  msg.classList.add('error');
+  msg.textContent=e===409?'다른 기기에서 변경됨 · 확인 후 다시 눌러 주세요.':'저장 확인 실패 · 다시 눌러 주세요.';
+  voteStatus(msg.textContent,true);await loadVotes();
+ }finally{
+  saving.delete(id);paintVotes();
+ }
+});
+function connectVotes(){
+ const k=new URLSearchParams(location.hash.slice(1)).get('rate');
+ if(k&&/^[a-f0-9]{32}$/.test(k))access=k;
+ if(!access)try{access=localStorage.getItem('line5.shared')||''}catch{}
+ if(access)loadVotes();
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadVotes()});
+setInterval(()=>{if(connected&&!document.hidden)loadVotes()},30000);
+
 // Previously shared filter links still open in the same controls.
 function restore(){
+ connectVotes();
  applyOptions(new URLSearchParams(location.hash.slice(1)));
  if(location.hash)history.replaceState(null,'',location.pathname+location.search);
 }
