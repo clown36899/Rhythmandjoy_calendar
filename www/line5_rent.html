@@ -286,6 +286,35 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
  .rater{width:100%}
  .rater .star{max-width:33px}
 }
+/* Signed leases are outside the ad list and have no rating identity. */
+#leases{margin:14px 0 0;border:1px solid var(--line);border-radius:14px;background:white;font-size:13px}
+#leases summary{display:flex;align-items:center;gap:10px;padding:13px 18px;list-style:none}
+#leases summary::-webkit-details-marker{display:none}
+#leases summary:after{content:"";width:7px;height:7px;flex:none;border:solid var(--accent);border-width:0 1.5px 1.5px 0;transform:rotate(45deg);margin:0 3px 4px 0}
+#leases[open] summary:after{transform:rotate(225deg);margin:4px 3px 0 0}
+#leases summary strong{font-size:14px}
+#leaseCount{color:var(--accent);margin-left:auto;white-space:nowrap}
+#leases small,#leases p{color:var(--dim);font-size:12px}
+#leases p{padding:10px 18px 12px;border-top:1px solid var(--line)}
+#leases a{font-weight:600;text-underline-offset:3px;text-decoration:underline}
+.lease{display:grid;align-items:center;grid-template-columns:1.15fr 1.05fr .95fr .95fr auto;gap:10px;border-top:1px solid var(--line);padding:11px 18px;font-variant-numeric:tabular-nums}
+.lease strong{font-size:15px}
+.lease>span{display:flex;flex-direction:column;align-items:flex-start;gap:2px}
+.lease .lease-price{align-items:flex-end;text-align:right}
+.lease>a{margin-left:10px}
+@media(max-width:700px){
+ #leases{border-width:1px 0;border-radius:0;margin-top:10px}
+ #leases summary{gap:6px;padding:12px 14px}
+ #leases summary strong{font-size:13px}
+ #leases summary small{display:none}
+ .lease{grid-template-columns:minmax(0,1fr) auto;gap:7px 5px;padding:12px 14px}
+ .lease>span:nth-child(2){grid-row:2;grid-column:1}
+ .lease>span:nth-child(3){grid-row:2;grid-column:2;align-items:flex-end}
+ .lease .lease-price{grid-row:1;grid-column:2}
+ .lease>a{grid-column:1/-1;justify-self:end;margin:0;font-size:12px}
+ #leases p{padding:10px 14px}
+}
+.limits[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -303,12 +332,17 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
   <select id="budget">
    <option value="all">전체 · 가격 비교 포함</option>
    <option value="any">예산 내 매물만</option>
+   <option value="offi15">오피스텔 15평 이상</option>
    <option value="basic">기본 조건만</option>
    <option value="large">14평 이상 조건만</option>
    <option value="extra">늘린 예산으로 추가된 매물만</option>
   </select>
  </div>
- <div class="limits">
+ <div class="limits" id="officeLimit" hidden>
+  <div><strong>오피스텔</strong><span>전용 15평 이상 · 방 2개 이상 · 거실 1개 · 주거용</span></div>
+  <div><strong>예산</strong><span>보증금 8,000만 원 이하 · 월세 100만 원 이하 · 관리비 별도</span></div>
+ </div>
+ <div class="limits" id="usualLimits">
   <div><strong>기본</strong><span>10평 이상 · 보증금 5,000만 원 이하 · 월세 90만 원 이하</span></div>
   <div><strong>확대</strong><span>14평 이상 · 보증금 8,000만 원 미만 · 월세 100만 원 이하</span></div>
   <div id="compareLimit"><strong>비교</strong><span>예산을 넘는 방 2개 · 거실 1개 오피스텔</span></div>
@@ -398,7 +432,12 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
  <button id="reloadVotes" type="button" hidden>다시 불러오기</button>
 </div>
 </section>
-<div class="bar controls"><div><b id="count" aria-live="polite"></b><span>단위 만 원</span><span id="merged"></span></div>
+<details id="leases" hidden>
+ <summary><strong>오피스텔 전용 15평대</strong><small>계약 당시 가격 · 현재 매물 수에서 제외</small><b id="leaseCount"></b></summary>
+ <div id="leaseRows"></div>
+ <p>이미 체결된 계약입니다. 현재 공실 여부와 거실 구조는 확인되지 않았습니다. 관리비는 별도입니다. <a href="https://land.seoul.go.kr/land/rent/rentOfficetel.do" draggable="false" target="_blank" rel="noopener noreferrer">서울시 실거래가 ↗</a></p>
+</details>
+<div class="bar controls"><div><b id="activeLabel" hidden>현재 매물 </b><b id="count" aria-live="polite"></b><span>단위 만 원</span><span id="merged"></span></div>
 <div class="views"><button id="clearOffice" hidden></button>
 <select id="sort" aria-label="정렬"><option value="priority">새 매물 우선</option><option value="both">두 사람 평균순</option><option value="joy">조이 별점순</option><option value="seulgi">슬기 별점순</option><option value="std">노선 순</option><option value="cost">월 합계 낮은 순</option><option value="rent">월세 낮은 순</option><option value="dep">보증금 낮은 순</option><option value="walk">도보 짧은 순</option><option value="dist">직선거리 짧은 순</option><option value="area">전용 넓은 순</option><option value="rooms">방 많은 순</option><option value="floor">지상 낮은 층순</option><option value="date">표시일 최신 순</option></select></div>
 </div>
@@ -411,7 +450,7 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
 <p>강서권은 신정역과 목동역을 포함해 5호선 방화역부터 오목교역까지로 정했습니다. 매물은 강서구와 양천구에 있습니다. 2026년 12월 8일에 확인한 집토스·자리톡·피터팬·당근부동산 광고 기준입니다. 상가·상가주택·근린생활시설, 지하·반지하, 예약 표시 광고를 제외했습니다. 공실과 계약 가능 여부는 원문에서 다시 확인해 주세요.</p>
 <p>오피스텔은 전용면적으로만 비교합니다. ‘가격 비교’에는 월세 상한을 넘는 오피스텔 중 방 2개와 거실 1개가 명시된 광고를 담았습니다. ‘예산 내 매물만’을 선택하면 비교용 광고는 제외됩니다.</p>
 <p>우선 매물은 도보 10분 이내 또는 역에서 직선 800m 이내입니다. 도보 11~15분, 직선 801~1,200m, 90일을 넘긴 광고와 권리·구조·면적 등을 더 확인해야 하는 광고는 ‘확인 필요’에서 봅니다. 전용면적 여부가 불분명한 매물은 면적 기준을 바꾸면 볼 수 있습니다.</p>
-<p>두 예산 조건은 월세만 비교합니다. ‘늘린 예산으로 추가된 매물만’을 선택하면 확대 조건 중 보증금이 5,000만 원을 넘거나 월세가 90만 원을 넘는 집만 남습니다. 보증금이 정확히 8,000만 원인 광고는 제외했습니다.</p>
+<p>두 예산 조건은 월세만 비교합니다. ‘늘린 예산으로 추가된 매물만’을 선택하면 확대 조건 중 보증금이 5,000만 원을 넘거나 월세가 90만 원을 넘는 집만 남습니다. 확대 조건은 보증금 8,000만 원 미만입니다. ‘오피스텔 15평 이상’은 8,000만 원까지 포함합니다. 실거래 기록은 광고와 별개이며 매물 수와 별점에 포함되지 않습니다.</p>
 <p>위치가 가려지거나 환승역 출입구가 멀면 실제 거리와 차이가 납니다. 도보 시간은 당근의 위치 탭에 따랐습니다. 직선거리는 공개 좌표와 집토스 역 좌표로 추정했습니다. 기준 역은 한 곳만 지정했습니다. 역을 선택하면 해당 역의 검색 링크도 보입니다.</p>
 <p>평수는 ㎡에 0.3025를 곱해 계산하며 반올림 전 값으로 검색합니다. 설명에 표시된 실평수가 면적란보다 작으면 더 작은 값을 적용합니다. 전용 10평 이상을 기본으로 표시합니다. 공급면적과 전용 여부가 불분명한 표기 면적은 선택해서 포함할 수 있습니다. 건물 전체 연면적이나 대지면적만 나온 광고와 면적 미상 광고는 제외했습니다.</p>
 <p>층수나 매물 설명에서 지하·반지하로 표시된 광고는 제외했습니다. 1층과 저층은 포함합니다. 숫자로 층수를 지정하면 해당 층이 숫자로 확인된 매물만 남습니다. 한 층만 보려면 최소와 최대를 같은 층으로 맞추세요.</p>
@@ -537,6 +576,8 @@ function changeTab(state=''){
  filter();
 }
 function withinBudget(x,choice){
+ if(choice==='offi15')return x.ty==='오피스텔'&&x.atype==='전용'&&x.py>=15&&x.roomCount>=2&&
+  x.dep<=8000&&x.rent>0&&x.rent<=100&&x.note.includes('거실 1개');
  const basic=x.py>=10&&x.dep<=5000&&x.rent<=90;
  const large=x.py>=14&&x.dep<8000&&x.rent<=100;
  if(choice==='basic')return basic;
@@ -565,6 +606,13 @@ function unique(candidates){
  }
  return [...best.values()];
 }
+// Reported contracts are references, never candidates for ads, brokerage groups or ratings.
+const leases=[
+ {"st":"방화","addr":"에어뷰21-2","area":52.44,"level":12,"date":"2026.01.08","dep":3000,"rent":65,"url":"https://juso.zzxxccvv.com/a/서울/강서구/금낭화로/136","rooms":2,"plan":"https://kbland.kr/se/c/16378"},
+ {"st":"화곡","addr":"화곡동 1075-11","area":49.76,"level":4,"date":"2026.09.28","dep":1000,"rent":80,"url":"https://www.officetel.com/officetel/5445/1075-11-hwagokdong-1075-11-화곡동"},
+ {"st":"화곡","addr":"거영오피스텔","area":49.66,"level":8,"date":"2026.09.10","dep":1000,"rent":60,"url":"https://www.officetel.com/officetel/3085/geoyeongopiseutel-hwagokdong-거영오피스텔-화곡동"},
+ {"st":"목동","addr":"문창오피스텔","area":51.92,"level":5,"date":"2026.07.25","dep":1000,"rent":80,"url":"https://juso.zzxxccvv.com/a/서울/양천구/오목로50길/23"}
+];
 function filter(){
  const st=$('station').value,q=$('term').value.trim().toLowerCase().split(/\s+/),state=$('state').value;
  const room=$('rooms').value,low=$('floor').value;
@@ -593,7 +641,28 @@ function filter(){
   (!withPhoto||x.photo&&!failed.has(x.photo))&&
   q.every(t=>!t||x.search.includes(t))
  );
+ const office15=budget==='offi15';
+ $('usualLimits').hidden=office15;
+ $('officeLimit').hidden=!office15;
  $('compareLimit').hidden=budget!=='all'||kind.value==='home';
+ const showLeases=!error&&kind.value!=='home'&&(tab===2||tab===3)&&!activeOffice&&!freshOnly&&!state&&
+  !costOnly&&!withPhoto&&!walkOnly;
+ const history=showLeases?leases.filter(x=>{
+  const py=x.area*.3025;
+  return (office15||withinBudget({...x,py},budget))&&(!st||st===x.st)&&matchFloor(x.level,low,high)&&(isNaN(min)||py>=min)&&(isNaN(max)||py<=max)&&
+   (room==='2'||matchRoom({roomCount:x.rooms},room))&&
+   q.every(t=>!t||(x.st+'역 '+x.addr+' 오피스텔').toLowerCase().includes(t));
+ }):[];
+ $('leases').hidden=!history.length;
+ $('activeLabel').hidden=!office15;
+ $('leaseCount').textContent='과거 실거래 '+history.length+'건';
+ $('leaseRows').innerHTML=history.map(x=>
+  '<div class="lease"><span><b>'+safe(x.addr)+'</b><small>'+safe(x.st)+'역 · '+x.level+'층</small></span>'+
+  '<span>전용 '+displayPy({py:x.area*.3025})+'평<small>'+num(x.area)+'㎡</small></span>'+
+  '<span>'+(x.rooms?link(x.plan,'방 '+x.rooms+'개 ↗'):'방 수 미확인')+'<small>'+safe(x.date)+' 계약</small></span>'+
+  '<span class="lease-price"><strong>'+num(x.dep)+' / '+num(x.rent)+'</strong><small>보증금 / 월세 (만 원)</small></span>'+
+  link(x.url,'실거래 보기 ↗')+'</div>').join('');
+ if(office15||kind.value==='officetel'||tab===2||st||q.some(Boolean))$('leases').open=true;
  const homes=candidates.filter(x=>x.ty!=='오피스텔');
  const officetels=candidates.filter(x=>x.ty==='오피스텔');
  kind.options[1].text='주택 '+num(unique(homes).length)+'건';
@@ -736,6 +805,7 @@ const controls=[...document.querySelectorAll('.controls select,.controls input')
 function applyOptions(params){
  tab=['0','1','2','3'].includes(params.get('tab'))?Number(params.get('tab')):3;
  $('preset').value='';
+ $('leases').open=false;
  for(const el of controls){
   const v=params.get(el.id)||'';
   if(el.type==='checkbox')el.checked=v==='1';
@@ -744,9 +814,12 @@ function applyOptions(params){
    if(v&&[...el.options].some(o=>o.value===v))el.value=v;
   }else el.value=v;
  }
+ if($('budget').value==='offi15')$('kind').value='officetel';
  changeTab(params.get('state')||'');
 }
 function updateOption(el){
+ if(el.id==='budget'&&el.value==='offi15')$('kind').value='officetel';
+ if(el.id==='kind'&&el.value!=='officetel'&&$('budget').value==='offi15')$('budget').value='all';
  if(el.id==='budget'||el.id==='freshOnly'||el.id==='kind'){
   tab=3;changeTab();return;
  }
