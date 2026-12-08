@@ -175,49 +175,27 @@ summary::-webkit-details-marker{display:none}
  .field:last-child select{font-size:11px;padding:0 1px}
 }
 .views{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
-.view-pair{display:flex;background:#e8eaf1;border-radius:9px;padding:3px}
-.view-pair button{border:0;background:none;font-size:13px;height:30px;border-radius:7px;padding:0 13px;color:#595e70}
-.view-pair button[aria-pressed=true]{background:white;color:var(--accent);box-shadow:0 1px 3px #3020441c}
 #clearOffice{font-size:12px;color:var(--accent);max-width:235px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;height:32px}
-.agency-section+.agency-section{border-top:1px solid var(--line)}
-.agency-section>summary{display:flex;align-items:center;gap:12px;justify-content:space-between;padding:16px 21px}
-.agency-section>summary:hover,.agency-section[open]>summary{background:#faf8fe}
-.agency-section>summary>span{flex:1;overflow-wrap:anywhere}
-.agency-section>summary strong{font-size:15px}
-.agency-section>summary small{display:block;color:var(--dim);font-size:12px;margin-top:3px}
-.agency-section>summary>b{font-size:14px;color:var(--accent)}
-.agency-section>summary:after{content:"";height:7px;width:7px;border-right:1.5px solid var(--dim);border-bottom:1.5px solid var(--dim);transform:rotate(45deg);margin:0 4px 4px}
-.agency-section[open]>summary:after{transform:rotate(225deg);margin:4px 4px 0}
+.agency-section:not(:first-child),.agency-section+article{border-top:1px solid var(--line)}
+.agency-section h2{display:flex;align-items:center;gap:9px;margin:0;padding:10px 21px;background:#f5f1fc;color:#503282;font-size:15px;overflow-wrap:anywhere}
+.agency-section h2 span{flex:none;font-size:12px;color:#6236a4;background:#e9e0f9;border-radius:12px;padding:2px 8px;font-weight:650}
+.agency-section article{box-shadow:inset 3px 0 #d8c8f4}
+.agency-section .agent-name:not(:has(em)){display:none}
 .office-info{display:flex;align-items:center;gap:5px 13px;flex-wrap:wrap;width:100%;border-top:1px solid #dfe2eb;padding:9px 0 0;font-size:12px;overflow-wrap:anywhere}
 .office-info a{font-weight:600}
 .office-info button{height:29px;font-size:12px;color:var(--accent);padding:3px 9px}
-.agency-section>.office-info{padding:10px 21px;background:#faf8fe;border-top:0;border-bottom:1px solid var(--line)}
 .detail .agent-name{color:#666a7d;overflow-wrap:anywhere}
 .detail .agent-name:before{content:"·";margin-right:7px}
 .detail .agent-name em{font-style:normal;color:var(--accent);margin-left:6px}
 .detail summary{flex-wrap:wrap;row-gap:3px}
 @media(max-width:700px){
- .bar{display:grid;grid-template-columns:auto 1fr;gap:6px 10px}
- .views{display:contents}
- .view-pair{justify-self:end;grid-column:2;grid-row:1}
- #sort{grid-column:2;grid-row:2;justify-self:end;height:27px}
- #clearOffice{grid-column:1;grid-row:2;max-width:165px}
- #merged{display:block;font-size:11px}
+ #sort{height:27px}
  .bar span:not(#merged){display:none}
- .agency-section>summary{padding:12px 15px}
- .agency-section>summary strong{font-size:14px}
- .agency-section>.office-info{padding:10px 15px}
+ .agency-section h2{padding:9px 15px;font-size:14px}
  .detail summary{column-gap:6px}
  .detail .agent-name{font-size:11px}
 }
-@media(max-width:365px){
-}
-#officeNote{font-size:12px;color:var(--dim);margin:0 4px 10px;line-height:1.5}@media(max-width:700px){#officeNote{margin:0 15px 10px;font-size:11px}}
-.mode-options{display:grid;grid-template-columns:1fr 1.5fr 1.65fr;gap:12px;align-items:end;margin-top:14px}
-.field-title{display:block;margin:0 0 5px 2px;font-weight:600;font-size:12px;color:#52576b}
-.mode-options .view-pair{width:100%;display:grid;grid-template-columns:1fr 1fr;height:38px;align-items:center;gap:2px}
-.mode-options .view-pair button{height:32px;font-size:14px;white-space:nowrap;padding:0 6px}
-.mode-options .view-pair button[aria-pressed=true]{background:var(--accent);color:white}
+.mode-options{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;margin-top:14px}
 #preset{font-weight:600;background:#f9f7fe;color:#6337a6;border-color:#ded4f0}
 #office{overflow:hidden;text-overflow:ellipsis}
 .find{margin-top:12px}
@@ -227,13 +205,8 @@ summary::-webkit-details-marker{display:none}
 .thumb img.ready{opacity:1}
 article{content-visibility:auto;contain-intrinsic-size:auto 130px}
 @media(max-width:820px){
- .mode-options{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:9px 8px;margin-top:10px}
- .mode-options .view-pair{height:35px}
- .mode-options .view-pair button{height:29px;font-size:12px;padding:0 2px}
- .field-title{font-size:11px;margin:0 0 3px 1px}
- .preset-field{grid-column:1/-1;display:flex;align-items:center;gap:10px}
- .preset-field label{margin:0 0 0 2px;flex-shrink:0;color:var(--accent)}
- .preset-field select{flex:1;min-width:0}
+ .mode-options{gap:8px}
+ #preset{text-overflow:ellipsis}
  .find{margin:9px 0}
  article{contain-intrinsic-size:auto 175px}
 }
@@ -293,17 +266,11 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
  </div>
 </div>
 <div class="mode-options">
- <div class="field"><span class="field-title">보기 방식</span>
-  <div class="view-pair" role="group" aria-label="보기 방식">
-   <button id="listView" aria-pressed="true">매물별</button>
-   <button id="officeView" aria-pressed="false">부동산별</button>
-  </div>
- </div>
  <div class="field">
   <label for="office">부동산 선택</label>
   <select id="office"><option value="">전체 부동산 · 직거래</option><option value="direct">직거래만</option><option value="unknown">사무소 미확인</option></select>
  </div>
- <div class="field preset-field">
+ <div class="field">
   <label for="preset">빠른 조건</label>
   <select id="preset">
    <option value="">직접 설정</option>
@@ -371,7 +338,6 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
 <div class="views"><button id="clearOffice" hidden></button>
 <select id="sort" aria-label="정렬"><option value="priority">새 매물 우선</option><option value="std">노선 순</option><option value="cost">월 합계 낮은 순</option><option value="rent">월세 낮은 순</option><option value="dep">보증금 낮은 순</option><option value="walk">도보 짧은 순</option><option value="dist">직선거리 짧은 순</option><option value="area">전용 넓은 순</option><option value="rooms">방 많은 순</option><option value="floor">지상 낮은 층순</option><option value="date">표시일 최신 순</option></select></div>
 </div>
-<p id="officeNote" hidden>같은 집을 여러 부동산이 올린 경우 각 사무소에 한 번씩 표시합니다. 전체 매물 수에는 한 번만 셉니다.</p>
 <section class="results" aria-label="매물 목록"><div id="body"></div><div id="empty" hidden>조건에 맞는 매물이 없습니다. 역이나 필터를 바꿔 보세요.<button id="allMatches" hidden></button></div></section>
 <div class="foot"><button id="prev">이전</button><span id="page"></span><button id="next">다음</button></div>
 <p class="note">두 조건 중 하나를 충족하는 광고를 중복 없이 표시합니다. ‘이번에 찾은 매물’은 직전 목록에 없던 매물입니다. 금액 단위는 만 원입니다.</p>
@@ -385,7 +351,7 @@ article{content-visibility:auto;contain-intrinsic-size:auto 130px}
 <p>평수는 ㎡에 0.3025를 곱해 계산하며 반올림 전 값으로 검색합니다. 설명에 표시된 실평수가 면적란보다 작으면 더 작은 값을 적용합니다. 전용 10평 이상을 기본으로 표시합니다. 공급면적과 전용 여부가 불분명한 표기 면적은 선택해서 포함할 수 있습니다. 건물 전체 연면적이나 대지면적만 나온 광고와 면적 미상 광고는 제외했습니다.</p>
 <p>층수나 매물 설명에서 지하·반지하로 표시된 광고는 제외했습니다. 1층과 저층은 포함합니다. 숫자로 층수를 지정하면 해당 층이 숫자로 확인된 매물만 남습니다. 한 층만 보려면 최소와 최대를 같은 층으로 맞추세요.</p>
 <p>보증금과 월세, 해당 층이 같고 면적 차이가 0.75㎡ 이내이며 위치가 유사하면 한 줄로 묶습니다. 도로명 주소나 지번이 명확히 다르면 분리합니다. 같은 건물의 다른 호실일 수 있어 다른 광고 원문도 상세 정보에 남겼습니다.</p>
-<p>중개사무소는 등록번호를 우선 비교하고, 번호가 없으면 상호와 사무소 주소로 구분합니다. 여러 곳이 같은 집을 광고하면 매물별 목록에 한 번만 표시하고, 부동산별로 볼 때는 각 사무소에 한 번씩 표시합니다. 직거래와 사무소 미확인은 구분해 표시합니다. 연락처는 광고에 공개된 사무소 연락처입니다.</p>
+<p>같은 부동산의 매물이 2건 이상이면 첫 매물 위치에 모아 표시합니다. 등록번호를 우선 비교하고, 번호가 없으면 상호와 사무소 주소로 구분합니다. 직거래와 사무소 미확인 매물은 각각 표시합니다. 여러 부동산이 올린 집은 한 번만 표시하며, 상세 정보에서 다른 광고와 공개된 사무소 연락처도 볼 수 있습니다.</p>
 <p>표시일은 출처별 게시일, 등록일 또는 확인일입니다. 관리비를 알 수 없으면 월 합계를 비웠습니다. ‘표기’ 면적은 전용 여부가 불명확하며 연면적과 대지면적은 전용면적이 아닙니다. 일부 사이트의 접근 제한과 비공개 매물로 인해 전체 시장을 포괄하지 않습니다.</p></details>
 </main>
 <script type="application/json" id="data">{"rows":[{"src":"당근","id":"5094798","url":"https://realty.daangn.com/articles/5094798","st":"우장산","dep":3000.0,"rent":80.0,"fee":7.0,"ty":"빌라","addr":"강서구 강서로47다길 9 (내발산동)","fl":"5층/5층","area":33.1,"atype":"전용","rooms":2.0,"walk":9,"dist":null,"move":"즉시","date":"2026-11-20","park":"가능","note":"","state":"도보 10분","extra":"","base":"위치 탭","usage":"단독주택","sourceLink":"","alt":{"발산":755,"마곡":1177},"group":"","cls":0,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5094798/01M7VXM46V3YBXTQFN6VZVQZSR.png?q=95&s=300x300&service=realty&t=crop&f=webp"},
@@ -571,7 +537,7 @@ for(let i=1;i<=maxLevel;i++){
  $('floorOptions').append(new Option(i+'층 이상',i));
  $('maxFloor').add(new Option(i+'층 이하',i));
 }
-let tab=0,page=0,size=24,filtered=[],byOffice=false,sections=[];
+let tab=0,page=0,size=24,filtered=[],pages=[];
 const tabs=['우선 매물','확인 필요','목록 후보','전체'];
 stations.forEach(s=>$('station').add(new Option(s.name+'역',s.name)));
 tabs.forEach((name,i)=>{
@@ -650,7 +616,7 @@ function filter(){
  const k=$('sort').value;
  if(k==='priority'){
   const rank=x=>x.cls*4+(withinBudget(x,'extra')?0:x.fresh?1:2);
-  filtered.sort((a,b)=>rank(a)-rank(b));
+  filtered.sort((a,b)=>rank(a)-rank(b)||Number(!!b.office)-Number(!!a.office));
  }else if(k!=='std'){
   const score=x=>k==='cost'?money(x)??1e9:k==='date'?-(Number(x.date.replaceAll('-',''))||0):
    k==='area'?x.atype==='전용'&&x.py?-x.py:1e9:k==='rooms'?-(x.roomCount??0):
@@ -658,30 +624,27 @@ function filter(){
    k==='dist'&&st&&x.st!==st?x.alt[st]??1e9:x[k]??1e9;
   filtered.sort((a,b)=>score(a)-score(b));
  }
- // Each matching office keeps one entry per home, even when another office supplied the representative ad.
- sections=[];
- if(byOffice){
-  const matches=new Map(filtered.map((x,i)=>[identity(x),i]));
-  const bag=new Map();
-  for(const x of eligible){
-   const key=identity(x);
-   if(!matches.has(key)||(state&&x.state!==state)||(tab!==3&&x.cls!==tab))continue;
-   if(!bag.has(x.agent))bag.set(x.agent,new Map());
-   const listings=bag.get(x.agent);
-   if(!listings.has(key)||listings.get(key).cls>x.cls)listings.set(key,x);
-  }
-  sections=[...bag.values()].map(list=>[...list.values()].sort((a,b)=>matches.get(identity(a))-matches.get(identity(b))));
-  sections.sort((a,b)=>Number(!!b[0].office)-Number(!!a[0].office)||b.length-a.length||officeName(a[0]).localeCompare(officeName(b[0]),'ko'));
+ // Group only deduplicated homes. An unknown office or a direct ad has no shared owner key.
+ const sections=new Map();
+ for(const x of filtered){
+  const key=x.office||x;
+  if(!sections.has(key))sections.set(key,[]);
+  sections.get(key).push(x);
  }
- $('officeNote').hidden=!byOffice;
+ // Keep an office together even when the next page would normally start mid-group.
+ pages=[];
+ let used=0;
+ for(const items of sections.values()){
+  if(!used||used+items.length>size){pages.push([]);used=0}
+  pages[pages.length-1].push(items);
+  used+=items.length;
+ }
  $('nearby').style.display=st?'inline-flex':'none';
  const place=stations.find(x=>x.name===st);
  $('jump').innerHTML=place?[link(place.zt,'집토스'),link(place.zr,'자리톡'),link(place.dg,'당근 지도')].join(' '):'';
  $('clearOffice').hidden=!activeOffice;
  if(activeOffice)$('clearOffice').textContent=$('office').selectedOptions[0].text+' ×';
- $('merged').textContent=(byOffice?'중개사무소 '+num(sections.filter(s=>s[0].office).length)+'곳 · ':'')+'중복 자동 정리';
- $('listView').setAttribute('aria-pressed',!byOffice);
- $('officeView').setAttribute('aria-pressed',byOffice);
+ $('merged').textContent=sections.size<filtered.length?'부동산별 묶음 · 중복 제거':'중복 자동 정리';
  $('allMatches').hidden=!!error||tab===3||full.length===0;
  $('allMatches').textContent='전체 탭에서 '+num(full.length)+'건 보기';
  page=0;show();
@@ -741,12 +704,10 @@ function agencyDetails(x){
  return (others.length?'<div class="related"><b>같은 집 추정 · 다른 광고</b>'+links+'</div>':'')+
   agents.map(officeInfo).join('');
 }
-function agencySection(items,index){
- const x=items[0],o=x.office;
- const stations=[...new Set(items.map(y=>y.st+'역'))];
- const caption=stations.slice(0,3).join(' · ')+(stations.length>3?' 외 '+(stations.length-3)+'개 역':'');
- return '<details class="agency-section" data-index="'+index+'"><summary><span><strong>'+safe(officeName(x))+'</strong><small>'+safe(caption)+'</small></span><b>'+num(items.length)+'건</b></summary>'+
-   (o?officeInfo(o):'')+'<div class="agency-rows"></div></details>';
+function agencySection(items){
+ if(items.length===1)return renderRow(items[0]);
+ return '<section class="agency-section"><h2>'+safe(officeName(items[0]))+'<span>'+num(items.length)+'건</span></h2>'+
+  items.map(renderRow).join('')+'</section>';
 }
 $('body').addEventListener('toggle',event=>{
  const detail=event.target;
@@ -767,25 +728,11 @@ function show(){
  $('count').textContent=num(filtered.length)+'건';
  $('empty').hidden=filtered.length!==0;
  observer?.disconnect();
- const list=byOffice?sections:filtered,per=byOffice?24:size,offset=page*per;
- const part=list.slice(offset,offset+per);
- if(byOffice){
-  $('body').innerHTML=part.map((items,i)=>agencySection(items,offset+i)).join('');
-  $('body').querySelectorAll('.agency-section').forEach(section=>{
-   section.ontoggle=()=>{
-    const body=section.querySelector('.agency-rows');
-    if(!section.open||body.childElementCount)return;
-    body.innerHTML=sections[Number(section.dataset.index)].map(renderRow).join('');
-    mountImages(body);
-   };
-  });
- }else{
-  $('body').innerHTML=part.map(renderRow).join('');
-  mountImages($('body'));
- }
- $('page').textContent=(list.length?page+1:0)+' / '+Math.ceil(list.length/per);
+ $('body').innerHTML=(pages[page]||[]).map(agencySection).join('');
+ mountImages($('body'));
+ $('page').textContent=(pages.length?page+1:0)+' / '+pages.length;
  $('prev').disabled=!page;
- $('next').disabled=(page+1)*per>=list.length;
+ $('next').disabled=page+1>=pages.length;
 }
 function turn(delta){page+=delta;show();document.querySelector('.bar').scrollIntoView({block:'start'})}
 $('next').onclick=()=>turn(1);
@@ -793,7 +740,6 @@ $('prev').onclick=()=>turn(-1);
 const controls=[...document.querySelectorAll('.controls select,.controls input')].filter(el=>el.id!=='preset');
 function applyOptions(params){
  tab=['0','1','2','3'].includes(params.get('tab'))?Number(params.get('tab')):3;
- byOffice=params.get('view')==='office';
  $('preset').value='';
  for(const el of controls){
   const v=params.get(el.id)||'';
@@ -826,14 +772,12 @@ $('preset').onchange=()=>{
  tab=3;
  changeTab();
 };
-$('listView').onclick=()=>{byOffice=false;filter()};
-$('officeView').onclick=()=>{byOffice=true;filter()};
 $('allMatches').onclick=()=>{tab=3;changeTab()};
 $('body').addEventListener('click',event=>{
  const btn=event.target.closest('[data-office]');
  if(!btn)return;
  $('office').value=btn.dataset.office;
- byOffice=false;tab=3;changeTab();
+ tab=3;changeTab();
  document.querySelector('.bar').scrollIntoView({block:'start'});
 });
 $('clearOffice').onclick=()=>{$('office').value='';filter()};
