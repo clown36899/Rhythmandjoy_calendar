@@ -10,6 +10,7 @@ import {
   ensureNaverWeeklyView,
   fetchNaverReservationPhone,
   gotoNaverWeekContainingDate,
+  inspectNaverAvailability,
   inspectNaverReservationStatus,
   partitionNaverActionableSlotRows,
   saveNaverSchedule,
@@ -1255,4 +1256,28 @@ test('keeps a fully loaded wrong Naver reservation as an identity mismatch', asy
   assert.equal(result.state, 'mismatch');
   assert.equal(result.verification.ok, false);
   assert.equal(result.verification.loading, false);
+});
+
+test('reads the exact KST hours of an admin block across midnight and rejects incomplete evidence', async () => {
+  const task = { roomKey: 'b', date: '2099-12-13', startTime: '23:00', endTime: '02:00' };
+  const blocked = { isBusinessPeriod: true, isSalePeriod: false, hasDetailTime: false,
+    stock: 0, remainingBookingCount: 0, requestedBookingCount: 0, confirmedBookingCount: 0 };
+  const body = { bizItemId: 6260688, name: 'B홀 (연습실)', status: {
+    '2099-12-13T23:00:00+09:00': blocked,
+    '2099-12-14T00:00:00+09:00': { ...blocked, isSalePeriod: true, stock: 1, remainingBookingCount: 1 },
+  } };
+  const context = { request: { async get(href) {
+    const url = new URL(href);
+    assert.equal(url.pathname, '/api/businesses/1257912/biz-items/6260688/booking-status');
+    assert.equal(url.searchParams.get('startDate'), '2099-12-12T15:00:00.000Z');
+    assert.equal(url.searchParams.get('endDate'), '2099-12-13T15:00:00.000Z');
+    return { ok: () => true, json: async () => body, dispose: async () => {} };
+  } } };
+  const inspect = () => inspectNaverAvailability(context, task, { checkBlockViaApi: true });
+  assert.deepEqual((await inspect()).slots.map((slot) => slot.status), ['suspended', 'not-blocked', 'unknown']);
+  body.name = 'D홀';
+  assert.equal((await inspect()).status, 'failed');
+  body.name = 'B홀';
+  body.bizItemId = 6260750;
+  assert.equal((await inspect()).status, 'failed');
 });

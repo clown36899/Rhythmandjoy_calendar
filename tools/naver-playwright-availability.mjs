@@ -3,11 +3,11 @@ import { normalizeCancellationRefund, verifyCancellationRefund, readCancellation
 const NAVER_BOOKING_BUSINESS_ID = '1257912';
 
 export const NAVER_ROOMS = {
-  a: { name: 'A홀' },
-  b: { name: 'B홀' },
-  c: { name: 'C홀' },
-  d: { name: 'D홀' },
-  e: { name: 'E홀' },
+  a: { name: 'A홀', bizItemId: 6260367 },
+  b: { name: 'B홀', bizItemId: 6260688 },
+  c: { name: 'C홀', bizItemId: 6260733 },
+  d: { name: 'D홀', bizItemId: 6260750 },
+  e: { name: 'E홀', bizItemId: 6260780 },
 };
 
 function pageForContext(context) {
@@ -1527,10 +1527,47 @@ export async function setNaverAvailability(context, task, {
   }
 }
 
+async function readNaverBlockAuditSlots(context, businessId, slotRows) {
+  const room = NAVER_ROOMS[slotRows[0].roomKey];
+  if (!room?.bizItemId) throw new Error('네이버 검사 대상 홀을 식별할 수 없음');
+  const url = new URL(`https://partner.booking.naver.com/api/businesses/${encodeURIComponent(businessId)}/biz-items/${room.bizItemId}/booking-status`);
+  const kstMidnight = (date) => new Date(`${date}T00:00:00+09:00`).toISOString();
+  url.search = new URLSearchParams({
+    businessTypeId: '10',
+    startDate: kstMidnight(slotRows[0].date),
+    endDate: kstMidnight(slotRows[slotRows.length - 1].date),
+    interval: '30',
+    includeTodaySchedule: 'false',
+  }).toString();
+  const response = await context.request.get(url.href, { maxRedirects: 0, timeout: 15000 });
+  try {
+    if (!response.ok()) throw new Error(`네이버 시간표 조회 실패 (HTTP ${response.status()})`);
+    const body = await response.json();
+    if (String(body?.bizItemId) !== String(room.bizItemId)
+      || !new RegExp(`^${room.name}(?:$|[\\s(])`).test(body?.name)) {
+      throw new Error('네이버 시간표 응답의 홀 식별 정보 불일치');
+    }
+    return slotRows.map(({ date, startTime, endTime }) => {
+      const slot = body.status?.[`${date}T${startTime}:00+09:00`];
+      let status = 'unknown';
+      if (slot?.isBusinessPeriod === true && slot.hasDetailTime === false
+        && [slot.stock, slot.remainingBookingCount, slot.confirmedBookingCount, slot.requestedBookingCount]
+          .every((count) => Number.isSafeInteger(count) && count >= 0)) {
+        if (slot.isSalePeriod === false && slot.stock === 0 && slot.remainingBookingCount === 0
+          && slot.confirmedBookingCount === 0 && slot.requestedBookingCount === 0) status = 'suspended';
+        if (slot.isSalePeriod === true && slot.stock > 0) status = 'not-blocked';
+      }
+      return { date, startTime, endTime, status };
+    });
+  } finally {
+    await response.dispose();
+  }
+}
+
 export async function inspectNaverAvailability(context, task, {
   businessId = NAVER_BOOKING_BUSINESS_ID,
+  checkBlockViaApi = false,
 } = {}) {
-  const page = await pageForContext(context);
   const row = {
     ...taskRow(task),
     taskType: task.taskType || task.task_type || 'naver_block',
@@ -1556,16 +1593,21 @@ export async function inspectNaverAvailability(context, task, {
       row.reason = 'All requested Naver slots already started and are no longer inspectable';
       return row;
     }
-    for (const slotRow of slotRows) {
-      await prepareCalendar(page, slotRow, { businessId });
-      const slot = await findWeeklySlot(page, slotRow);
-      row.slots.push({
-        date: slotRow.date,
-        startTime: slotRow.startTime,
-        endTime: slotRow.endTime,
-        status: slot.status,
-        slot: compactSlot(slot),
-      });
+    if (checkBlockViaApi) {
+      row.slots = await readNaverBlockAuditSlots(context, businessId, slotRows);
+    } else {
+      const page = await pageForContext(context);
+      for (const slotRow of slotRows) {
+        await prepareCalendar(page, slotRow, { businessId });
+        const slot = await findWeeklySlot(page, slotRow);
+        row.slots.push({
+          date: slotRow.date,
+          startTime: slotRow.startTime,
+          endTime: slotRow.endTime,
+          status: slot.status,
+          slot: compactSlot(slot),
+        });
+      }
     }
     row.status = 'inspected';
   } catch (error) {

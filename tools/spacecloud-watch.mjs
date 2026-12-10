@@ -7380,6 +7380,9 @@ function classifyAdminPlatformInspection(task, inspection) {
   if (taskType === 'naver_block') {
     const statuses = (inspection?.slots || []).map((slot) => slot.status);
     if (!statuses.length) return { ok: false, status: 'check_failed', reason: '네이버 시간칸을 읽지 못함' };
+    if (statuses.includes('unknown') && statuses.every((status) => ['suspended', 'unknown'].includes(status))) {
+      return { ok: false, status: 'check_failed', reason: '네이버 시간칸의 차단 상태를 모두 확인할 수 없음' };
+    }
     if (statuses.every((status) => status === 'suspended')) {
       return {
         ok: true,
@@ -7497,7 +7500,7 @@ async function runAdminPlatformAudit(args, context, { force = false } = {}) {
         try {
           inspection = taskType === 'upload' || taskType === 'delete'
             ? await inspectSpacecloudDirectReservation(context, task)
-            : await inspectNaverAvailability(context, task);
+            : await inspectNaverAvailability(context, task, { businessId: args.naverBusinessId, checkBlockViaApi: taskType === 'naver_block' });
         } catch (error) {
           inspection = { status: 'failed', error: String(error?.message || error) };
         }
@@ -13271,6 +13274,14 @@ async function runNowModeSelfTest() {
   assert.equal(classifyAdminPlatformInspection({ taskType: 'naver_block' }, partiallyProtectedInspection).status,
     'mismatch', 'a confirmed admin booking must still require every slot to be blocked');
   assert.equal(classifyAdminPlatformInspection({ taskType: 'naver_block' }, { slots: [adminSlot] }).status, 'ok');
+  for (const [statuses, expected] of [
+    [['suspended', 'unknown'], 'check_failed'],
+    [['not-blocked', 'unknown'], 'mismatch'],
+  ]) {
+    assert.equal(classifyAdminPlatformInspection({ taskType: 'naver_block' }, {
+      slots: statuses.map((status) => ({ status })),
+    }).status, expected);
+  }
   const previousCancellationAuditLookback = process.env.RHYTHMJOY_CUSTOMER_CANCELLATION_AUDIT_LOOKBACK_DAYS;
   delete process.env.RHYTHMJOY_CUSTOMER_CANCELLATION_AUDIT_LOOKBACK_DAYS;
   assert.equal(customerCancellationAuditLookbackDays(), 10);
