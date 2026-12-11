@@ -7378,23 +7378,7 @@ function classifyAdminPlatformInspection(task, inspection) {
     return classifyCustomerPlatformInspection('naver_mirror_available', inspection, task);
   }
   if (taskType === 'naver_block') {
-    const statuses = (inspection?.slots || []).map((slot) => slot.status);
-    if (!statuses.length) return { ok: false, status: 'check_failed', reason: '네이버 시간칸을 읽지 못함' };
-    if (statuses.includes('unknown') && statuses.every((status) => ['suspended', 'unknown'].includes(status))) {
-      return { ok: false, status: 'check_failed', reason: '네이버 시간칸의 차단 상태를 모두 확인할 수 없음' };
-    }
-    if (statuses.every((status) => status === 'suspended')) {
-      return {
-        ok: true,
-        status: 'ok',
-        reason: '네이버 예약 차단 확인',
-      };
-    }
-    return {
-      ok: false,
-      status: 'mismatch',
-      reason: '네이버 예약 차단이 실제 화면과 다름',
-    };
+    return classifyCustomerPlatformInspection('naver_mirror', inspection, task);
   }
   return { ok: false, status: 'check_failed', reason: `지원하지 않는 작업: ${taskType}` };
 }
@@ -7500,7 +7484,7 @@ async function runAdminPlatformAudit(args, context, { force = false } = {}) {
         try {
           inspection = taskType === 'upload' || taskType === 'delete'
             ? await inspectSpacecloudDirectReservation(context, task)
-            : await inspectNaverAvailability(context, task, { businessId: args.naverBusinessId, checkBlockViaApi: taskType === 'naver_block' });
+            : await inspectNaverAvailability(context, task, { businessId: args.naverBusinessId, auditViaApi: true });
         } catch (error) {
           inspection = { status: 'failed', error: String(error?.message || error) };
         }
@@ -7972,6 +7956,9 @@ function classifyCustomerPlatformInspection(checkType, inspection, task) {
     if (statuses.every((status) => status === 'suspended')) {
       return { ok: true, status: 'ok', reason: '네이버 복제 시간 전체 예약불가 확인' };
     }
+    if (statuses.every((status) => ['suspended', 'unknown'].includes(status))) {
+      return { ok: false, status: 'check_failed', reason: '네이버 시간칸의 차단 상태를 모두 확인할 수 없음' };
+    }
     return { ok: false, status: 'mismatch', reason: `네이버 복제 차단 불일치: ${statuses.join(',')}` };
   }
   if (checkType === 'naver_mirror_available') {
@@ -7982,7 +7969,10 @@ function classifyCustomerPlatformInspection(checkType, inspection, task) {
       task.cancellationOverlapBookings,
     ));
     inspection.slotExpectations = expectations;
-    const problems = expectations.filter((row) => !row.ok);
+    const problems = expectations.filter((row) => !row.ok && row.actualStatus !== 'unknown');
+    if (!problems.length && expectations.some((row) => row.actualStatus === 'unknown')) {
+      return { ok: false, status: 'check_failed', reason: '네이버 복구 시간칸의 상태를 모두 확인할 수 없음' };
+    }
     if (!problems.length) {
       const protectedCount = expectations.filter((row) => row.actualStatus !== 'available').length;
       return {
@@ -8230,7 +8220,7 @@ async function inspectCustomerAuditCandidate(args, context, candidate) {
       } else if (['spacecloud_mirror', 'spacecloud_mirror_absent'].includes(check.checkType)) {
         inspection = await inspectSpacecloudReservationStatus(context, task);
       } else {
-        inspection = await inspectNaverAvailability(context, task, { businessId: args.naverBusinessId });
+        inspection = await inspectNaverAvailability(context, task, { businessId: args.naverBusinessId, auditViaApi: true });
       }
     } catch (error) {
       inspection = { status: 'failed', error: String(error?.message || error) };
@@ -13264,6 +13254,9 @@ async function runNowModeSelfTest() {
       ]),
     }, 'mismatch'],
     ['read failure', { status: 'failed', error: 'test read failure' }, adminRestoreOverlapTask, 'check_failed'],
+    ['missing hour', { slots: [{ ...adminSlot, status: 'unknown' }] }, adminRestoreOverlapTask, 'check_failed'],
+    ['unowned block and missing hour', { slots: [adminSlot, { ...adminSlot, status: 'unknown' }] },
+      { cancellationOverlapBookings: [] }, 'mismatch'],
     ['no slots read', { slots: [] }, adminRestoreOverlapTask, 'check_failed'],
   ]) {
     assert.equal(classifyAdminPlatformInspection({ ...task, taskType: 'naver_restore' }, inspection).status,
@@ -13276,7 +13269,7 @@ async function runNowModeSelfTest() {
   assert.equal(classifyAdminPlatformInspection({ taskType: 'naver_block' }, { slots: [adminSlot] }).status, 'ok');
   for (const [statuses, expected] of [
     [['suspended', 'unknown'], 'check_failed'],
-    [['not-blocked', 'unknown'], 'mismatch'],
+    [['available', 'unknown'], 'mismatch'],
   ]) {
     assert.equal(classifyAdminPlatformInspection({ taskType: 'naver_block' }, {
       slots: statuses.map((status) => ({ status })),

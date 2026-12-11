@@ -1527,7 +1527,7 @@ export async function setNaverAvailability(context, task, {
   }
 }
 
-async function readNaverBlockAuditSlots(context, businessId, slotRows) {
+async function readNaverAuditSlots(context, businessId, slotRows) {
   const room = NAVER_ROOMS[slotRows[0].roomKey];
   if (!room?.bizItemId) throw new Error('네이버 검사 대상 홀을 식별할 수 없음');
   const url = new URL(`https://partner.booking.naver.com/api/businesses/${encodeURIComponent(businessId)}/biz-items/${room.bizItemId}/booking-status`);
@@ -1555,7 +1555,14 @@ async function readNaverBlockAuditSlots(context, businessId, slotRows) {
           .every((count) => Number.isSafeInteger(count) && count >= 0)) {
         if (slot.isSalePeriod === false && slot.stock === 0 && slot.remainingBookingCount === 0
           && slot.confirmedBookingCount === 0 && slot.requestedBookingCount === 0) status = 'suspended';
-        if (slot.isSalePeriod === true && slot.stock > 0) status = 'not-blocked';
+        if (slot.isSalePeriod === true && slot.stock > 0) {
+          if (slot.remainingBookingCount === 0) {
+            status = slot.confirmedBookingCount > 0 ? 'confirmed' : 'soldout';
+          } else if (slot.remainingBookingCount <= slot.stock
+            && slot.confirmedBookingCount === 0 && slot.requestedBookingCount === 0) {
+            status = 'available';
+          }
+        }
       }
       return { date, startTime, endTime, status };
     });
@@ -1566,7 +1573,7 @@ async function readNaverBlockAuditSlots(context, businessId, slotRows) {
 
 export async function inspectNaverAvailability(context, task, {
   businessId = NAVER_BOOKING_BUSINESS_ID,
-  checkBlockViaApi = false,
+  auditViaApi = false,
 } = {}) {
   const row = {
     ...taskRow(task),
@@ -1593,8 +1600,8 @@ export async function inspectNaverAvailability(context, task, {
       row.reason = 'All requested Naver slots already started and are no longer inspectable';
       return row;
     }
-    if (checkBlockViaApi) {
-      row.slots = await readNaverBlockAuditSlots(context, businessId, slotRows);
+    if (auditViaApi) {
+      row.slots = await readNaverAuditSlots(context, businessId, slotRows);
     } else {
       const page = await pageForContext(context);
       for (const slotRow of slotRows) {
