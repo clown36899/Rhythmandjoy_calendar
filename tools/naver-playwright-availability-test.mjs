@@ -801,7 +801,7 @@ test('waits for the requested Naver hour row and exact rendered day slot after s
   };
   try {
     globalThis.document = {
-      querySelector: () => rowWrap,
+      querySelector: (selector) => selector.includes('Calendar__row-wrap') ? rowWrap : null,
       querySelectorAll: () => [],
     };
     globalThis.innerHeight = 1000;
@@ -816,6 +816,36 @@ test('waits for the requested Naver hour row and exact rendered day slot after s
       width: 100, height: 40, top: 100, bottom: 140, left: 100, right: 200,
     });
     assert.equal(waitCalls[1].predicate(waitCalls[1].expected), true);
+
+    const slots = Array.from({ length: 7 }, () => ({
+      className: 'CalendarTable__cell-slot',
+      scrollIntoView() {},
+      querySelectorAll: () => [],
+    }));
+    slots.forEach((cell, index) => { cell.nextElementSibling = slots[index + 1]; });
+    const hourCell = { querySelector: () => ({ textContent: '오후 1:00' }), nextElementSibling: slots[0] };
+    const grid = { querySelectorAll: (selector) => selector.includes('time-cell') ? { 13: hourCell } : slots };
+    globalThis.document.querySelector = () => grid;
+    const read = () => waitCalls[1].predicate({ ...waitCalls[1].expected, expectedStatus: '' }).status;
+    let count = '1';
+    let title = '예약가능';
+    slots[4].querySelectorAll = () => [{
+      ...button,
+      className: 'CalendarStatusButton__btn-status',
+      getAttribute: () => title,
+      querySelector: () => ({ textContent: count }),
+    }];
+    assert.equal(read(), 'available');
+    count = '0';
+    assert.equal(read(), 'soldout');
+    count = '';
+    assert.equal(read(), 'unknown');
+    title = '예약불가';
+    assert.equal(read(), 'suspended');
+    title = '확정';
+    assert.equal(read(), 'confirmed');
+    hourCell.querySelector = () => ({ textContent: '오후 2:00' });
+    assert.equal(read(), 'not_found');
   } finally {
     for (const [key, value] of Object.entries(originalGlobals)) {
       if (value === undefined) delete globalThis[key];

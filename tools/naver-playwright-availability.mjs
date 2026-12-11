@@ -425,7 +425,7 @@ export async function scrollNaverCalendarToHour(page, hour, {
   await page.evaluate((targetHour) => {
     const rowWrap = document.querySelector('[class*="Calendar__row-wrap"]');
     const colHeader = document.querySelector('[class*="Calendar__col-header"]');
-    if (!rowWrap) throw new Error('Naver calendar row wrap not found');
+    if (!rowWrap) return;
     const firstRow = [...rowWrap.children].find((el) => String(el.className || '').includes('Calendar__week-row'));
     const rowHeight = firstRow?.getBoundingClientRect().height || 192;
     const scrollTop = Math.max(0, (targetHour - 1) * rowHeight);
@@ -437,6 +437,13 @@ export async function scrollNaverCalendarToHour(page, hour, {
     }
   }, hour);
   await page.waitForFunction(({ targetHour }) => {
+    const table = document.querySelector('[class*="CalendarTable__type-weekly"] [class*="CalendarTable__calendar-table"]');
+    if (table) {
+      const hourCell = table.querySelectorAll('[class*="CalendarTable__time-cell"]')[targetHour];
+      if (!hourCell) return false;
+      hourCell.scrollIntoView({ block: 'center', inline: 'nearest' });
+      return true;
+    }
     const rowWrap = document.querySelector('[class*="Calendar__row-wrap"]');
     if (!rowWrap) return false;
     const rows = [...rowWrap.children]
@@ -468,31 +475,41 @@ function readNaverWeeklySlotDom({
 }) {
   const norm = (value) => String(value || '').replace(/\s+/g, ' ').trim();
   document.querySelectorAll('[data-rhythmjoy-target]').forEach((el) => el.removeAttribute('data-rhythmjoy-target'));
-  const rowWrap = document.querySelector('[class*="Calendar__row-wrap"]');
-  if (!rowWrap) {
-    return expectedStatus ? false : { status: 'not_found', reason: 'row-wrap-not-found', marker: wantedMarker };
+  const table = document.querySelector('[class*="CalendarTable__type-weekly"] [class*="CalendarTable__calendar-table"]');
+  let cell;
+  if (table) {
+    const hourCell = table.querySelectorAll('[class*="CalendarTable__time-cell"]')[wantedHour];
+    const label = `${wantedHour < 12 ? '오전' : '오후'} ${wantedHour % 12 || 12}:00`;
+    if (norm(hourCell?.querySelector('[class*="CalendarTable__time__"]')?.textContent) === label
+      && table.querySelectorAll('[class*="CalendarTable__date-cell"]').length === 7) {
+      cell = hourCell;
+      for (let i = 0; i <= wantedDay; i += 1) {
+        cell = cell.nextElementSibling;
+        if (!cell?.className.includes('CalendarTable__cell-slot')) {
+          cell = null;
+          break;
+        }
+      }
+    }
+  } else {
+    const rowWrap = document.querySelector('[class*="Calendar__row-wrap"]');
+    const rows = [...(rowWrap?.children || [])].filter((el) => el.className.includes('Calendar__week-row'));
+    cell = [...(rows[wantedHour]?.children || [])].filter((el) => el.className.includes('Calendar__week-cell'))[wantedDay];
   }
-  const rows = [...rowWrap.children].filter((el) => String(el.className || '').includes('Calendar__week-row'));
-  const rowEl = rows[wantedHour];
-  if (!rowEl) {
-    return expectedStatus ? false : {
-      status: 'not_found', reason: 'hour-row-not-found', marker: wantedMarker, rowCount: rows.length,
-    };
-  }
-  const cells = [...rowEl.children].filter((el) => String(el.className || '').includes('Calendar__week-cell'));
-  const cell = cells[wantedDay];
   if (!cell) {
-    return expectedStatus ? false : {
-      status: 'not_found', reason: 'day-cell-not-found', marker: wantedMarker, cellCount: cells.length,
-    };
+    return expectedStatus ? false : { status: 'not_found', reason: 'day-cell-not-found', marker: wantedMarker };
   }
-  const domButtons = [...cell.querySelectorAll('button[class*="calendar-btn"]')];
+  if (table && expectedStatus === '__rhythmjoy_slot_ready__') {
+    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  const domButtons = [...cell.querySelectorAll('button[class*="calendar-btn"], button[class*="CalendarStatusButton__btn-status"]')];
   const buttons = domButtons.map((button, index) => {
     const rect = button.getBoundingClientRect();
     return {
       index,
       text: norm(button.innerText || button.textContent || ''),
       title: button.getAttribute('title') || '',
+      count: table ? norm(button.querySelector('[class*="CalendarStatusButton__count"]')?.textContent) : '',
       className: String(button.className || ''),
       visible: rect.width > 0
         && rect.height > 0
@@ -504,8 +521,12 @@ function readNaverWeeklySlotDom({
   });
   const suspendedIndex = buttons.findIndex((button) => button.title === '예약불가' || button.className.includes('suspended'));
   const confirmedIndex = buttons.findIndex((button) => button.title === '확정' || button.className.includes('confirmed'));
-  const availableIndex = buttons.findIndex((button) => button.title === '예약가능' && button.className.includes('avail'));
-  const soldoutIndex = buttons.findIndex((button) => button.className.includes('soldout'));
+  const availableIndex = buttons.findIndex((button) => (
+    button.title === '예약가능' && (table ? /^[1-9]\d*$/.test(button.count) : button.className.includes('avail'))
+  ));
+  const soldoutIndex = buttons.findIndex((button) => (
+    button.className.includes('soldout') || (button.title === '예약가능' && button.count === '0')
+  ));
 
   let status = 'unknown';
   let targetIndex = -1;
@@ -1404,7 +1425,7 @@ async function applyOneNaverAvailabilitySlot(page, slotRow, {
   await selectNaverScheduleFormButton(page, '적용시간', 1, timeLabelVariants(slotRow.endTime));
   await selectNaverScheduleFormButton(page, '예약상태', 0, meta.formStatus);
   result.save = await saveNaverSchedule(page);
-  await scrollNaverCalendarToHour(page, parseHour(slotRow.startTime));
+  await scrollNaverCalendarToHour(page, parseHour(slotRow.startTime), { targetDay: dayIndexForDate(slotRow.date) });
   slot = await waitForNaverWeeklySlotStatus(page, slotRow, meta.desired);
   result.afterSlot = compactSlot(slot);
 
