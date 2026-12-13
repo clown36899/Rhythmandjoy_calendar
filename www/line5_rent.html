@@ -45,6 +45,7 @@ header p{color:#525667;margin-top:4px}
 #term{padding-left:39px;width:100%}
 #reset{display:flex;gap:5px;align-items:center;color:var(--dim)}
 .labels,.fast,.options{flex-wrap:wrap;gap:8px 20px}
+.labels label[hidden]{display:none}
 .labels label{display:inline-flex;gap:6px;align-items:center;font-size:13px;line-height:22px}
 input[type=checkbox]{accent-color:var(--accent);margin:0;width:15px;height:15px}
 #jump{margin-left:auto;display:flex;gap:12px;font-size:12px}
@@ -239,6 +240,9 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 .map-address em{display:inline-flex;align-items:center;gap:2px;white-space:nowrap;font-size:11px;font-style:normal;font-weight:650;color:var(--accent);margin-left:5px}
 .map-address svg{width:13px;height:13px;flex:none}
 .spec .living{color:#006b55;font-weight:650}
+.spec .layout-tag{display:inline-block;background:var(--wash);color:#5b329c;font-size:12px;padding:1px 6px;border-radius:5px;white-space:nowrap}
+#rooms{text-overflow:ellipsis}
+#duplexCount{font-size:12px;font-weight:550}
 .badge.fresh{color:#056350;background:#def5ee;font-weight:650}
 @media(max-width:820px){
  .budget-row{grid-template-columns:1fr;gap:7px;padding:9px 10px;margin-top:10px}
@@ -335,7 +339,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 <main>
 <header>
  <div class="head"><div class="line" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 11 10-8 10 8M5 9v11h5v-6h4v6h5V9"/></svg></div><div><h1>서울 월세</h1>
- <p id="scopeText">서울 25개 구 · 전용 14평 이상 · 방 2개 이상</p></div></div>
+ <p id="scopeText">서울 25개 구 · 전용 14평 이상 · 1.5룸·복층 포함</p></div></div>
  <div class="date"><span>광고 확인 &nbsp; · &nbsp; </span><time id="asOf">2026. 12. 13.</time></div>
 </header>
 <section class="panel controls" aria-label="매물 검색 조건">
@@ -358,7 +362,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
  </div>
  <div class="limits" id="seoulLimits">
   <div><strong>예산</strong><span>보증금 4,000만 원 이하 · 월세 130만 원 이하 · 관리비 별도</span></div>
-  <div><strong>주거</strong><span>전용 14평 이상 · 방 2개 이상 · 지하·반지하·상가 제외</span></div>
+  <div><strong>주거</strong><span>전용 14평 이상 · 방 2개 이상 또는 1.5룸·복층 · 지하·반지하·상가 제외</span></div>
  </div>
  <div class="limits" id="officeLimit" hidden>
   <div><strong>오피스텔</strong><span>전용 8평 이상 · 방 2개 이상 · <span id="layoutHint">거실 여부는 매물별 표시</span></span></div>
@@ -408,6 +412,10 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
  <div class="field">
   <label for="rooms">방 수</label>
   <select id="rooms">
+   <option value="allRooms">전체 (1.5룸 포함)</option>
+   <option value="eq1.5" id="halfOnly">1.5룸만</option>
+   <option value="halfListed" id="halfListed">1.5룸 명시만</option>
+   <option value="1.5">1.5룸 이상</option>
    <option value="2">2개 이상</option>
    <option value="3">3개 이상</option>
    <option value="eq2">2개만</option>
@@ -444,6 +452,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 </div>
 <p id="warning" role="alert" hidden></p>
 <div class="labels">
+ <label class="fresh-filter" id="duplexFilter"><input id="duplex" type="checkbox">복층만 <span id="duplexCount"></span></label>
  <label class="fresh-filter"><input id="freshOnly" type="checkbox">새로 추가된 매물만</label>
  <label><input id="cost" type="checkbox">관리비 포함 <span id="costLimit">130만 원 이하</span></label>
  <label><input id="walk" type="checkbox">도보 10분 이내</label>
@@ -473,7 +482,9 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 <p class="note">광고 기준 목록이며 실제 공실과 계약 가능 여부는 원문에서 확인해 주세요. 사진이 없거나 불러올 수 없으면 원문 링크가 표시됩니다.</p>
 <details id="about"><summary>검색 범위와 자료 읽는 법</summary>
 <p>2026년 12월 13일에 서울 25개 구의 공개 월세 광고를 확인했습니다. 네이버 부동산·당근부동산·집토스·피터팬·집품에서 보증금 4,000만 원 이하, 월세 130만 원 이하인 집을 모았습니다. 지하철 노선과 역 거리는 제한하지 않았습니다.</p>
-<p>전용면적(㎡)에 0.3025를 곱한 뒤 반올림하기 전 값이 14평 이상인 집만 포함합니다. 방은 2개 이상입니다. 공급면적이나 건물 전체 면적만 나온 광고, 일부 방만 임대하는 광고, 상가·업무 전용 광고는 제외했습니다.</p>
+<p>전용면적(㎡)에 0.3025를 곱한 뒤 반올림하기 전 값이 14평 이상인 집만 포함합니다. 방 2개 이상인 집과 1.5룸, 복층을 포함합니다. 공급면적이나 건물 전체 면적만 나온 광고, 일부 방만 임대하는 광고, 상가·업무 전용 광고는 제외했습니다.</p>
+<p>‘1.5룸만’은 광고에 1.5룸이라고 쓰인 집과 방 1개와 거실이 따로 있다고 설명한 집을 보여 줍니다. ‘1.5룸 명시만’으로 좁히면 원문에 1.5룸으로 표시된 집만 남습니다. 주방만 분리된 원룸은 1.5룸으로 세지 않습니다.</p>
+<p>‘복층만’은 방 수와 함께 적용됩니다. 방 수를 전체로 두면 방 1개인 복층도 볼 수 있습니다. 광고 설명과 기본 정보가 다르면 카드에 표시했습니다. 다락과 복층의 실제 구조 및 전용면적은 중개사에게 확인해 주세요.</p>
 <p>광고의 층수와 설명에서 지하·반지하 표기를 확인했습니다. 지상 1층과 저층 표기는 포함합니다. ‘확인 필요’에는 정확한 층, 관리비, 구조, 계약 조건 또는 위반건축물 표시 등을 확인해야 하는 집이 있습니다. 층수를 숫자로 지정하면 해당 층이 숫자로 나온 집만 표시합니다.</p>
 <p>도보 시간과 거리는 광고의 교통 안내를 따릅니다. 역이 확인되지 않은 집은 동네 이름으로 표시합니다. 동까지만 공개된 주소는 네이버 지도에서 주변 위치를 보여 줍니다.</p>
 <p>주소·층·방 수·면적·금액이 비슷한 광고는 한 집으로 묶었습니다. 다른 호실일 수 있으므로 상세 정보에 원문과 광고별 조건을 남겼습니다. ‘관리비 포함’은 관리비가 확인된 광고의 월 합계를 기준으로 합니다.</p>
@@ -677,8 +688,8 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 {"src":"네이버","id":"2666954641","url":"https://fin.land.naver.com/articles/2666954641","st":"신정","dep":2000.0,"rent":90.0,"fee":2.0,"ty":"다가구","addr":"양천구 신정동 940-13","fl":"2층/3층","area":49.58,"atype":"전용","rooms":2,"walk":7,"dist":null,"move":"즉시","date":"2026-12-09","park":"불가능","note":"","state":"도보 10분","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261209_270/1796789573368unN3V_JPEG/2666954641_20261209131252167546.jpg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2665914207","url":"https://fin.land.naver.com/articles/2665914207","st":"","dep":1000.0,"rent":73.0,"fee":5.0,"ty":"다가구","addr":"강서구 화곡동 1120-7","fl":"2층/3층","area":49.58,"atype":"전용","rooms":2,"walk":null,"dist":null,"move":"2027년 02월 28일 협의 가능","date":"2026-12-04","park":"불가능","note":"전입 가능 표기","state":"기본 정보 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
 {"src":"당근","id":"4995669","url":"https://realty.daangn.com/articles/4995669","st":"북한산보국문","dep":2000.0,"rent":85.0,"fee":5.0,"ty":"빌라","addr":"성북구 서경로 102 (정릉동)","fl":"3층/4층","area":49.58,"atype":"전용","rooms":2.0,"walk":11,"dist":null,"move":"즉시 입주 가능","date":"2026-12-07","park":"불가능","note":"","state":"기본 정보 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/4995669/01M74PBCFJASX5QJJ42J7R9NZG.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
-{"src":"당근","id":"5319154","url":"https://realty.daangn.com/articles/5319154","st":"","dep":500.0,"rent":98.0,"fee":10.0,"ty":"빌라","addr":"금천구 독산로45길 30-7 (시흥동)","fl":"3층/3층","area":49.58,"atype":"전용","rooms":3.0,"walk":null,"dist":null,"move":"즉시 입주 가능","date":"2026-12-11","park":"불가능","note":"광고별 면적 차이","state":"기본 정보 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"S010","cls":0,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5319154/01M9HTK5QS26M7NTKMVFYF6CEP.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
-{"src":"네이버","id":"2667491454","url":"https://fin.land.naver.com/articles/2667491454","st":"","dep":500.0,"rent":98.0,"fee":10.0,"ty":"단독주택","addr":"금천구 시흥동 861-11","fl":"3층/3층","area":49.59,"atype":"전용","rooms":3,"walk":null,"dist":null,"move":"즉시 협의 가능","date":"2026-12-11","park":"불가능","note":"전입 가능 표기 · 광고별 면적 차이","state":"기본 정보 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"S010","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261211_217/1796968448571kI0DD_JPEG/2667491454_20261211145407068267.jpg?type=CW86_H86@2x","collection":"seoul"},
+{"src":"당근","id":"5319154","url":"https://realty.daangn.com/articles/5319154","st":"","dep":500.0,"rent":98.0,"fee":10.0,"ty":"빌라","addr":"금천구 독산로45길 30-7 (시흥동)","fl":"3층/3층","area":49.58,"atype":"전용","rooms":3.0,"walk":null,"dist":null,"move":"즉시 입주 가능","date":"2026-12-11","park":"불가능","note":"복층 설명 · 네이버 기본 정보는 단층 · 광고별 면적 차이","state":"구조 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"S010","cls":1,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5319154/01M9HTK5QS26M7NTKMVFYF6CEP.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul","duplex":true},
+{"src":"네이버","id":"2667491454","url":"https://fin.land.naver.com/articles/2667491454","st":"","dep":500.0,"rent":98.0,"fee":10.0,"ty":"단독주택","addr":"금천구 시흥동 861-11","fl":"3층/3층","area":49.59,"atype":"전용","rooms":3,"walk":null,"dist":null,"move":"즉시 협의 가능","date":"2026-12-11","park":"불가능","note":"광고 설명은 복층, 기본 정보는 단층 · 전입 가능 표기 · 광고별 면적 차이","state":"구조 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"S010","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261211_217/1796968448571kI0DD_JPEG/2667491454_20261211145407068267.jpg?type=CW86_H86@2x","collection":"seoul","duplex":true},
 {"src":"당근","id":"5096029","url":"https://realty.daangn.com/articles/5096029","st":"","dep":3000.0,"rent":100.0,"fee":7.0,"ty":"빌라","addr":"동대문구 한천로11길 15 (답십리동)","fl":"5층/5층","area":49.59,"atype":"전용","rooms":2.0,"walk":null,"dist":null,"move":"즉시 입주 가능","date":"2026-12-10","park":"불가능","note":"광고별 면적 차이","state":"면적 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"S011","cls":1,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5096029/01M99JVRX9BM78CYM3EGBKZ3YC.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
 {"src":"네이버","id":"2666211377","url":"https://fin.land.naver.com/articles/2666211377","st":"까치산","dep":1000.0,"rent":85.0,"fee":7.0,"ty":"다가구","addr":"강서구 화곡동 397-51","fl":"2층/2층","area":49.6,"atype":"전용","rooms":2,"walk":8,"dist":null,"move":"즉시","date":"2026-12-05","park":"불가능","note":"전입 가능 표기","state":"도보 10분","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261205_158/17964496109216ubEa_JPEG/2666211377_20261205144649533502.jpg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2665263051","url":"https://fin.land.naver.com/articles/2665263051","st":"낙성대","dep":2000.0,"rent":100.0,"fee":0.0,"ty":"빌라","addr":"관악구 봉천동 100-61","fl":"1층/2층","area":49.6,"atype":"전용","rooms":3,"walk":16,"dist":null,"move":"즉시 협의 가능","date":"2026-12-01","park":"가능","note":"광고별 관리비·금액 차이","state":"기본 정보 확인","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"S012","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261201_248/17961068031450SfMO_JPEG/2665263051_20261201153320949980.jpg?type=CW86_H86@2x","collection":"seoul"},
@@ -800,7 +811,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 {"src":"네이버","id":"2664129926","url":"https://fin.land.naver.com/articles/2664129926","st":"","dep":2000.0,"rent":95.0,"fee":0.0,"ty":"빌라","addr":"강서구 화곡동 504-74","fl":"1층/2층","area":62.84,"atype":"전용","rooms":3,"walk":null,"dist":null,"move":"즉시","date":"2026-11-25","park":"가능","note":"광고별 금액 차이","state":"기본 정보 확인","extra":"","base":"거리 미표기","usage":"공동주택","sourceLink":"","alt":{},"group":"S028","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261201_273/17960920556029OLdY_JPEG/2664129926_20261201112733612686.jpg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2666268859","url":"https://fin.land.naver.com/articles/2666268859","st":"","dep":3000.0,"rent":100.0,"fee":1.0,"ty":"빌라","addr":"강서구 화곡동 933-13","fl":"2층/5층","area":62.85,"atype":"전용","rooms":3,"walk":null,"dist":null,"move":"2026년 12월 30일 협의 가능","date":"2026-12-07","park":"가능","note":"","state":"기본 정보 확인","extra":"","base":"거리 미표기","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
 {"src":"네이버","id":"2667273148","url":"https://fin.land.naver.com/articles/2667273148","st":"","dep":2000.0,"rent":120.0,"fee":1.0,"ty":"다가구","addr":"도봉구 창동 524-12","fl":"2층/3층","area":63.13,"atype":"전용","rooms":3,"walk":null,"dist":null,"move":"2026년 11월 20일 협의 가능","date":"2026-12-10","park":"불가능","note":"","state":"기본 정보 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
-{"src":"네이버","id":"2666219555","url":"https://fin.land.naver.com/articles/2666219555","st":"구산","dep":3000.0,"rent":120.0,"fee":0.0,"ty":"다가구","addr":"은평구 대조동 91-87","fl":"2층/3층","area":63.47,"atype":"전용","rooms":2,"walk":11,"dist":null,"move":"즉시 협의 가능","date":"2026-12-05","park":"가능","note":"위반건축물 표기","state":"위반건축물","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261207_36/1796622472227LQyGC_JPEG/2666219555_20261207144747113966.jpg?type=CW86_H86@2x","collection":"seoul"},
+{"src":"네이버","id":"2666219555","url":"https://fin.land.naver.com/articles/2666219555","st":"구산","dep":3000.0,"rent":120.0,"fee":0.0,"ty":"다가구","addr":"은평구 대조동 91-87","fl":"2층/3층","area":63.47,"atype":"전용","rooms":2,"walk":11,"dist":null,"move":"즉시 협의 가능","date":"2026-12-05","park":"가능","note":"위반건축물 표기","state":"위반건축물","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261207_36/1796622472227LQyGC_JPEG/2666219555_20261207144747113966.jpg?type=CW86_H86@2x","collection":"seoul","duplex":true},
 {"src":"네이버","id":"2663508059","url":"https://fin.land.naver.com/articles/2663508059","st":"광나루","dep":1000.0,"rent":100.0,"fee":12.0,"ty":"다가구","addr":"광진구 광장동 184-2","fl":"3층/5층","area":64.0,"atype":"전용","rooms":2,"walk":11,"dist":null,"move":"즉시","date":"2026-11-23","park":"가능","note":"","state":"기본 정보 확인","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261127_55/1795763872961cmW7i_JPEG/2663508059_20261127161751938455.jpg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2664635681","url":"https://fin.land.naver.com/articles/2664635681","st":"응암","dep":2000.0,"rent":120.0,"fee":3.0,"ty":"다가구","addr":"은평구 신사동 32-27","fl":"3층/3층","area":64.42,"atype":"전용","rooms":3,"walk":9,"dist":null,"move":"즉시 협의 가능","date":"2026-11-28","park":"가능","note":"","state":"도보 10분","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
 {"src":"네이버","id":"2666945434","url":"https://fin.land.naver.com/articles/2666945434","st":"쌍문","dep":3000.0,"rent":80.0,"fee":1.0,"ty":"단독주택","addr":"도봉구 쌍문동 123-47","fl":"2층/2층","area":65.25,"atype":"전용","rooms":3,"walk":6,"dist":null,"move":"즉시 협의 가능","date":"2026-12-09","park":"불가능","note":"광고별 관리비·면적 차이","state":"도보 10분","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"S029","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261209_69/1796791347464JqG6Y_JPEG/2666945434_20261209134224861875.jpg?type=CW86_H86@2x","collection":"seoul"},
@@ -820,7 +831,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 {"src":"당근","id":"5305969","url":"https://realty.daangn.com/articles/5305969","st":"신이문","dep":3000.0,"rent":100.0,"fee":null,"ty":"빌라","addr":"동대문구 신이문로6길 25 (이문동)","fl":"1층/2층","area":75.0,"atype":"전용","rooms":3.0,"walk":14,"dist":null,"move":"2027/03/01(월) 이후 (협의 가능)","date":"2026-12-10","park":"불가능","note":"관리비 확인","state":"관리비 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"게시","photo":"","collection":"seoul"},
 {"src":"네이버","id":"2667138819","url":"https://fin.land.naver.com/articles/2667138819","st":"","dep":2000.0,"rent":80.0,"fee":0.0,"ty":"다가구","addr":"용산구 보광동 394","fl":"2층/2층","area":76.04,"atype":"전용","rooms":3,"walk":null,"dist":null,"move":"즉시 협의 가능","date":"2026-12-10","park":"불가능","note":"","state":"기본 정보 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261210_256/1796869270175XlJ4S_JPEG/2667138819_20261210112107584808.jpg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2665542750","url":"https://fin.land.naver.com/articles/2665542750","st":"신정","dep":3000.0,"rent":130.0,"fee":0.0,"ty":"다가구","addr":"강서구 화곡동 841-9","fl":"3층/3층","area":79.02,"atype":"전용","rooms":3,"walk":16,"dist":null,"move":"즉시","date":"2026-12-03","park":"불가능","note":"","state":"기본 정보 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261204_159/1796348117718m2c64_JPEG/2665542750_20261204103516201257.jpg?type=CW86_H86@2x","collection":"seoul"},
-{"src":"네이버","id":"2666387630","url":"https://fin.land.naver.com/articles/2666387630","st":"까치산","dep":2000.0,"rent":100.0,"fee":null,"ty":"다가구","addr":"강서구 화곡동 928-12","fl":"4층/4층","area":81.0,"atype":"전용","rooms":3,"walk":12,"dist":null,"move":"2027년 01월 10일 협의 가능","date":"2026-12-07","park":"가능","note":"관리비 확인","state":"관리비 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
+{"src":"네이버","id":"2666387630","url":"https://fin.land.naver.com/articles/2666387630","st":"까치산","dep":2000.0,"rent":100.0,"fee":null,"ty":"다가구","addr":"강서구 화곡동 928-12","fl":"4층/4층","area":81.0,"atype":"전용","rooms":3,"walk":12,"dist":null,"move":"2027년 01월 10일 협의 가능","date":"2026-12-07","park":"가능","note":"광고 설명은 복층, 기본 정보는 단층 · 관리비 확인","state":"관리비 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul","duplex":true},
 {"src":"네이버","id":"2664655193","url":"https://fin.land.naver.com/articles/2664655193","st":"길동","dep":3000.0,"rent":130.0,"fee":5.0,"ty":"다가구","addr":"강동구 길동 399-11","fl":"1층/2층","area":81.79,"atype":"전용","rooms":2,"walk":5,"dist":null,"move":"즉시 협의 가능","date":"2026-11-28","park":"가능","note":"","state":"도보 10분","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"S031","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261128_290/17958525767081RvaD_JPEG/2664655193_20261128165615139330.jpeg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2663643113","url":"https://fin.land.naver.com/articles/2663643113","st":"길동","dep":3000.0,"rent":130.0,"fee":5.0,"ty":"다가구","addr":"강동구 길동 399-11","fl":"1층/2층","area":81.79,"atype":"전용","rooms":2,"walk":5,"dist":null,"move":"즉시 협의 가능","date":"2026-11-23","park":"가능","note":"","state":"도보 10분","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"S031","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261123_290/1795414237055d9cmG_JPEG/2663643113_20261123151036165172.jpg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2667099656","url":"https://fin.land.naver.com/articles/2667099656","st":"영등포시장","dep":1500.0,"rent":120.0,"fee":9.0,"ty":"다가구","addr":"영등포구 영등포동6가 63","fl":"5층/5층","area":85.9,"atype":"전용","rooms":3,"walk":6,"dist":null,"move":"즉시","date":"2026-12-10","park":"가능","note":"위반건축물 표기","state":"위반건축물","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261210_203/1796867746931X1y65_JPEG/2667099656_20261210105544458923.jpg?type=CW86_H86@2x","collection":"seoul"},
@@ -903,7 +914,22 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 {"src":"네이버","id":"2666549304","url":"https://fin.land.naver.com/articles/2666549304","st":"중곡","dep":1000.0,"rent":80.0,"fee":4.0,"ty":"단독주택","addr":"광진구 중곡동","fl":"중층/5층","area":47.84,"atype":"전용","rooms":3,"walk":10,"dist":null,"move":"즉시 협의 가능","date":"2026-12-07","park":"불가능","note":"","state":"층 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261208_230/1796694075135HJFiB_JPEG/2666549304_20261208104112295425.jpg?type=CW86_H86@2x","collection":"seoul"},
 {"src":"네이버","id":"2664974452","url":"https://fin.land.naver.com/articles/2664974452","st":"방학","dep":3000.0,"rent":25.0,"fee":0.0,"ty":"단독주택","addr":"도봉구 방학동","fl":"저층/3층","area":48.0,"atype":"전용","rooms":2,"walk":13,"dist":null,"move":"2026년 12월 15일 협의 가능","date":"2026-11-30","park":"불가능","note":"","state":"층 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
 {"src":"네이버","id":"2667468818","url":"https://fin.land.naver.com/articles/2667468818","st":"","dep":3500.0,"rent":15.0,"fee":null,"ty":"단독주택","addr":"강북구 수유동","fl":"저층/2층","area":50.0,"atype":"전용","rooms":2,"walk":null,"dist":null,"move":"즉시","date":"2026-12-11","park":"불가능","note":"관리비 확인","state":"관리비 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
-{"src":"네이버","id":"2666048874","url":"https://fin.land.naver.com/articles/2666048874","st":"","dep":2000.0,"rent":120.0,"fee":0.0,"ty":"단독주택","addr":"용산구 용산동2가","fl":"중층/2층","area":50.33,"atype":"전용","rooms":2,"walk":null,"dist":null,"move":"즉시 협의 가능","date":"2026-12-04","park":"불가능","note":"","state":"층 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261204_211/1796369566835dkm6E_JPEG/2666048874_20261204163244903022.jpg?type=CW86_H86@2x","collection":"seoul"}],"stations":[{"name":"방화","zt":"https://ziptoss.com/map/%EB%B0%A9%ED%99%94%EC%97%AD","zr":"https://vacancy.zaritalk.com/station/%EB%B0%A9%ED%99%94%EC%97%AD-418","dg":"https://realty.daangn.com/map/subway/%EB%B0%A9%ED%99%94"},
+{"src":"네이버","id":"2666048874","url":"https://fin.land.naver.com/articles/2666048874","st":"","dep":2000.0,"rent":120.0,"fee":0.0,"ty":"단독주택","addr":"용산구 용산동2가","fl":"중층/2층","area":50.33,"atype":"전용","rooms":2,"walk":null,"dist":null,"move":"즉시 협의 가능","date":"2026-12-04","park":"불가능","note":"","state":"층 확인","extra":"","base":"거리 미표기","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261204_211/1796369566835dkm6E_JPEG/2666048874_20261204163244903022.jpg?type=CW86_H86@2x","collection":"seoul"},
+{"src":"네이버","id":"2667686825","url":"https://fin.land.naver.com/articles/2667686825","st":"이태원","dep":500.0,"rent":60.0,"fee":0.0,"ty":"단독주택","addr":"용산구 보광동 231-43","fl":"2층/2층","area":79.0,"atype":"전용","rooms":1.5,"walk":14,"dist":null,"move":"즉시","date":"2026-12-12","park":"불가능","note":"기본 정보는 방 2개 · 설명은 방 1개와 거실 · 원문에 1.5룸 명시 · 이주 시까지 임대 · 기간 확인 · 면적란과 설명 차이","state":"계약 조건 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"","usablePy":20.0,"collection":"seoul"},
+{"src":"네이버","id":"2664967365","url":"https://fin.land.naver.com/articles/2664967365","st":"양천향교","dep":2000.0,"rent":120.0,"fee":null,"ty":"오피스텔","addr":"강서구 등촌동 684-3 · 대룡드림타워I 1동","fl":"저층/10층","area":49.32,"atype":"전용","rooms":2,"walk":3,"dist":null,"move":"2026년 12월 25일 협의 가능","date":"2026-11-30","park":"","note":"주거용 계약 및 전입 가능 여부 확인 · 일반관리비 12만 원 · 광고상 평균 관리비 20~25만 원 · 관리비 확인","state":"구조 확인","extra":"","base":"광고 교통 안내","usage":"업무시설","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"","duplex":true,"collection":"seoul"},
+{"src":"네이버","id":"2663934318","url":"https://fin.land.naver.com/articles/2663934318","st":"상월곡","dep":1000.0,"rent":30.0,"fee":2.0,"ty":"빌라","addr":"성북구 장위동 233-144","fl":"2층/2층","area":52.83,"atype":"전용","rooms":2,"walk":18,"dist":null,"move":"즉시","date":"2026-11-24","park":"불가능","note":"","state":"기본 정보 확인","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261126_226/1795670915711N4sNw_JPEG/2663934318_20261126142833171418.jpg?type=CW86_H86@2x","duplex":true,"collection":"seoul"},
+{"src":"네이버","id":"2667598138","url":"https://fin.land.naver.com/articles/2667598138","st":"성신여대입구","dep":2000.0,"rent":88.0,"fee":7.0,"ty":"오피스텔","addr":"성북구 동선동1가 121-6 · 코아루센타시아 101동","fl":"3층/11층","area":48.35,"atype":"전용","rooms":1,"walk":5,"dist":null,"move":"2026년 12월 하순","date":"2026-12-12","park":"","note":"전입신고 가능 표기 · 다른 광고는 단층 표기","state":"구조 확인","extra":"","base":"광고 교통 안내","usage":"업무시설","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261212_163/1797038275966okyKL_JPEG/2667598138_20261212101754952168.jpg?type=CW86_H86@2x","duplex":true,"collection":"seoul"},
+{"src":"네이버","id":"2665974738","url":"https://fin.land.naver.com/articles/2665974738","st":"역삼","dep":4000.0,"rent":75.0,"fee":10.0,"ty":"빌라","addr":"강남구 역삼동 794-8","fl":"저층/5층","area":56.22,"atype":"전용","rooms":1.5,"walk":15,"dist":null,"move":"즉시","date":"2026-12-04","park":"불가능","note":"방 1개와 별도 거실 설명 기준","state":"층 확인","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261209_124/1796806801287MW2eb_JPEG/2665974738_20261209180000291744.jpg?type=CW86_H86@2x","collection":"seoul"},
+{"src":"네이버","id":"2666943957","url":"https://fin.land.naver.com/articles/2666943957","st":"망원","dep":3000.0,"rent":120.0,"fee":10.0,"ty":"다가구","addr":"마포구 망원동 384-63","fl":"4층/4층","area":49.59,"atype":"전용","rooms":1,"walk":7,"dist":null,"move":"즉시","date":"2026-12-09","park":"가능","note":"광고 설명은 복층, 기본 정보는 단층","state":"구조 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261209_137/1796789939144cgxe5_JPEG/2666943957_20261209131858005740.jpg?type=CW86_H86@2x","duplex":true,"collection":"seoul"},
+{"src":"네이버","id":"2663461980","url":"https://fin.land.naver.com/articles/2663461980","st":"길음","dep":3000.0,"rent":100.0,"fee":1.0,"ty":"단독주택","addr":"성북구 하월곡동","fl":"중층/3층","area":47.0,"atype":"전용","rooms":1.5,"walk":14,"dist":null,"move":"즉시","date":"2026-11-23","park":"불가능","note":"방 1개와 별도 거실 설명 기준","state":"층 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"","collection":"seoul"},
+{"src":"네이버","id":"2666756276","url":"https://fin.land.naver.com/articles/2666756276","st":"강변","dep":2000.0,"rent":110.0,"fee":7.0,"ty":"빌라","addr":"광진구 구의동 217-33","fl":"5층/7층","area":47.02,"atype":"전용","rooms":1.5,"walk":9,"dist":null,"move":"즉시 협의 가능","date":"2026-12-08","park":"불가능","note":"방 1개와 별도 거실 설명 기준 · 여성만 입주 가능 · 두 호실을 합친 구조 확인","state":"계약 조건 확인","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"광고 표시일","photo":"https://landthumb-phinf.pstatic.net/20261208_179/17967083651379Yt6v_JPEG/2666756276_20261208143923244138.jpg?type=CW86_H86@2x","collection":"seoul"},
+{"src":"당근","id":"4885384","url":"https://realty.daangn.com/articles/4885384","st":"","dep":3000.0,"rent":100.0,"fee":15.0,"ty":"빌라","addr":"동작구 성대로6사길 43 (상도동)","fl":"고층/4층","area":72.24,"atype":"전용","rooms":3.0,"walk":null,"dist":null,"move":"즉시 입주 가능","date":"2026-12-10","park":"4대 가능 (세대당 1대)","note":"기본 정보는 방 3개 · 설명은 투룸과 다락방","state":"구조 확인","extra":"","base":"거리 미표기","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/4885384/01M76T3RH8KP0TXFDP2MJH7CVH.png?q=85&s=240x240&service=realty&t=crop&f=webp","duplex":true,"collection":"seoul"},
+{"src":"당근","id":"5265073","url":"https://realty.daangn.com/articles/5265073","st":"선정릉","dep":1000.0,"rent":115.0,"fee":15.0,"ty":"단독주택","addr":"강남구 선릉로103길 14-1 (역삼동)","fl":"중층/3층","area":48.9,"atype":"전용","rooms":1.5,"walk":7,"dist":null,"move":"2027/01/06(수) 이후 (협의 가능)","date":"2026-12-11","park":"불가능","note":"방 1개와 별도 거실 설명 기준","state":"층 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5265073/01M9J1F1XE782D5AFXM28A68NA.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
+{"src":"당근","id":"5290613","url":"https://realty.daangn.com/articles/5290613","st":"한강진","dep":2000.0,"rent":130.0,"fee":7.0,"ty":"아파트","addr":"용산구 한남대로28가길 5 (한남동, 한남하우스)","fl":"3층/6층","area":48.0,"atype":"전용","rooms":1.5,"walk":null,"dist":null,"move":"즉시 입주 가능","date":"2026-12-09","park":"16대 가능","note":"방 1개와 별도 거실 설명 기준 · 주차비 7만 원 별도","state":"구조 확인","extra":"","base":"거리 미표기","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5290613/01M9CF6YGQPG1209MNE2DFSG94.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
+{"src":"당근","id":"5290644","url":"https://realty.daangn.com/articles/5290644","st":"천호","dep":1000.0,"rent":100.0,"fee":8.0,"ty":"공동주택","addr":"강동구 구천면로15길 37 (천호동, 예원)","fl":"5층/5층","area":50.0,"atype":"전용","rooms":1.5,"walk":11,"dist":null,"move":"12/30(수) 이후 (협의 가능)","date":"2026-12-09","park":"6대 가능 (세대당 1대)","note":"원문에 1.5룸 명시","state":"기본 정보 확인","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5290644/01M9CFB0WVNY7CS7N7BQ6WSRJW.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
+{"src":"당근","id":"5327735","url":"https://realty.daangn.com/articles/5327735","st":"보문","dep":1500.0,"rent":120.0,"fee":10.0,"ty":"단독주택","addr":"성북구 보문로26길 82-1 (안암동2가)","fl":"1층/5층","area":50.8,"atype":"전용","rooms":1.5,"walk":9,"dist":null,"move":"12/26(토) 이후 (협의 가능)","date":"2026-12-12","park":"7대 가능 (세대당 0.7대)","note":"방 1개와 별도 거실 설명 기준","state":"구조 확인","extra":"","base":"광고 교통 안내","usage":"단독주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5327735/01M9M1DJTGMKFW8J6D7EQTM3EY.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
+{"src":"당근","id":"5334079","url":"https://realty.daangn.com/articles/5334079","st":"녹사평","dep":2000.0,"rent":130.0,"fee":5.0,"ty":"공동주택","addr":"용산구 녹사평대로46가길 7-4 (이태원동)","fl":"고층/5층","area":50.7,"atype":"전용","rooms":1.5,"walk":8,"dist":null,"move":"12/20(일) 이후","date":"2026-12-12","park":"5대 가능 (세대당 0.7대)","note":"방 1개와 별도 거실 설명 기준 · 옥상 단독 사용 표기 · 옥탑 언급 · 구조 확인","state":"구조 확인","extra":"","base":"광고 교통 안내","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":1,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5334079/01M9MZZ9HTDEEPW49E6BZE22TC.png?q=85&s=240x240&service=realty&t=crop&f=webp","collection":"seoul"},
+{"src":"집토스","id":"2286102","url":"https://ziptoss.com/room/22a82e91b025","st":"쌍문","dep":3000,"rent":55,"fee":9,"ty":"공동주택","addr":"도봉구 쌍문동","fl":"6층","area":48,"atype":"전용","rooms":1.5,"walk":null,"dist":1179,"move":"즉시입주","date":"2026-12-13","park":"가능","note":"원문에 1.5룸 명시","state":"기본 정보 확인","extra":"","base":"광고 표기 거리","usage":"공동주택","sourceLink":"","alt":{},"group":"","cls":0,"lower":false,"dateKind":"원문 확인","photo":"","collection":"seoul"}],"stations":[{"name":"방화","zt":"https://ziptoss.com/map/%EB%B0%A9%ED%99%94%EC%97%AD","zr":"https://vacancy.zaritalk.com/station/%EB%B0%A9%ED%99%94%EC%97%AD-418","dg":"https://realty.daangn.com/map/subway/%EB%B0%A9%ED%99%94"},
 {"name":"개화산","zt":"https://ziptoss.com/map/%EA%B0%9C%ED%99%94%EC%82%B0%EC%97%AD","zr":"https://vacancy.zaritalk.com/station/%EA%B0%9C%ED%99%94%EC%82%B0%EC%97%AD-419","dg":"https://realty.daangn.com/map/subway/%EA%B0%9C%ED%99%94%EC%82%B0"},
 {"name":"김포공항","zt":"https://ziptoss.com/map/%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD","zr":"https://vacancy.zaritalk.com/station/%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD-272","dg":"https://realty.daangn.com/map/subway/%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD"},
 {"name":"송정","zt":"https://ziptoss.com/map/%EC%86%A1%EC%A0%95%EC%97%AD","zr":"https://vacancy.zaritalk.com/station/%EC%86%A1%EC%A0%95%EC%97%AD-421","dg":"https://realty.daangn.com/map/subway/%EC%86%A1%EC%A0%95-%EC%84%9C%EC%9A%B8"},
@@ -1047,7 +1073,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 {"name":"돈델공인중개사사무소","addr":"서울특별시 중랑구 면목동 498-8 1층","reg":"92290000-2918","tel":"02-437-8004","posts":["네이버-2663681694"],"id":"430"},
 {"name":"에이아이(AI)부동산공인중개사사무소","addr":"서울시 용산구 동자동 56 오피스빌딩738호 (트윈시티 남산)","reg":"11170-2025-00015","tel":"","posts":["네이버-2663586161"],"id":"431"},
 {"name":"센트레빌아스테리움공인중개사사무소","addr":"서울특별시 은평구 갈현로7길 25, 1층 110호 (역촌동)","reg":"11380202400033","tel":"02-384-1237","posts":["네이버-2664300093"],"id":"432"},
-{"name":"메카공인중개사사무소","addr":"서울특별시 강남구 테헤란로64길 13, 1층 106호 (대치동, 선릉역 풍림아이원레몬)","reg":"11650-2017-00241","tel":"02-2195-3636","posts":["네이버-2666493538"],"id":"433"},
+{"name":"메카공인중개사사무소","addr":"서울특별시 강남구 테헤란로64길 13, 1층 106호 (대치동, 선릉역 풍림아이원레몬)","reg":"11650-2017-00241","tel":"02-2195-3636","posts":["네이버-2666493538","네이버-2665974738"],"id":"433"},
 {"name":"현대공인중개사사무소","addr":"서울특별시 도봉구 방학동 272 신동아상가 103호","reg":"92320000-01381","tel":"02-3491-4545","posts":["네이버-2663101977"],"id":"434"},
 {"name":"골드공인중개사사무소","addr":"서울특별시 강동구 둔촌동 494-6","reg":"11740201700229","tel":"02-470-2266","posts":["네이버-2664649303"],"id":"435"},
 {"name":"상아공인중개사사무소","addr":"서울특별시 강동구 성내제3동 430-27","reg":"9252-5705","tel":"02-475-7749","posts":["네이버-2662511674"],"id":"436"},
@@ -1162,11 +1188,24 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 {"name":"우리동네공인중개사사무소","addr":"서울특별시 강서구 강서로33가길 47 1층 일부","reg":"11500-2025-00167","tel":"","posts":["당근-5331979"],"id":"545"},
 {"name":"토마토공인중개사사무소","addr":"서울특별시 송파구 백제고분로34길 28","reg":"9253-8445","tel":"02-414-7784","posts":["당근-5332583"],"id":"546"},
 {"name":"주식회사 더탑원부동산중개법인","addr":"서울특별시 강남구 언주로 331 (역삼동)","reg":"11680202400304","tel":"02-555-2297","posts":["당근-5334908"],"id":"547"},
-{"name":"세움공인중개사무소","addr":"서울특별시 강동구 천중로 196 5층 [504호] (길동)","reg":"11740-2026-00102","tel":"","posts":["당근-5335970"],"id":"548"},
+{"name":"세움공인중개사무소","addr":"서울특별시 강동구 천중로 196 5층 [504호] (길동)","reg":"11740-2026-00102","tel":"","posts":["당근-5335970","당근-5290644"],"id":"548"},
 {"name":"공명부동산공인중개사사무소","addr":"서울특별시 중랑구 면목로69길 16 102동 108호","reg":"11260-2023-00064","tel":"02-435-1211","posts":["피터팬-20169068"],"id":"549"},
 {"name":"집토스부동산중개 홍대본점","addr":"서울특별시 서대문구 신촌로1길 14, 1층(창천동)","reg":"11410-2025-00021","tel":"","posts":["집토스-1655041","집토스-1657068","집토스-1661349","집토스-1679190"],"id":"550"},
 {"name":"집토스부동산중개 건대본점","addr":"서울특별시 광진구 광나루로 361, 101호(군자동, 광진 동양파라곤 2단지)","reg":"11215-2023-00065","tel":"","posts":["집토스-2582488"],"id":"551"},
-{"name":"(930-7002)장부동산중개","addr":"","reg":"","tel":"","posts":["집품-12909142"],"id":"552"}],"direct":["피터팬-20278014","피터팬-20278013","당근-5268000","당근-5105143","당근-4738112","당근-4738138","당근-2493313","당근-4816402","당근-5011941","당근-5280625","당근-5298329","당근-5309052","당근-5311399"]}</script>
+{"name":"(930-7002)장부동산중개","addr":"","reg":"","tel":"","posts":["집품-12909142"],"id":"552"},
+{"name":"한남뉴타운보광공인중개사사무소","addr":"서울특별시 용산구 보광동 225-3 1층","reg":"11170201600079","tel":"","posts":["네이버-2667686825"],"id":"553"},
+{"name":"대룡부동산중개사무소","addr":"서울 강서구 등촌동 684-3 대룡드립타워110호","reg":"92400000-01-03863","tel":"","posts":["네이버-2664967365"],"id":"554"},
+{"name":"랜드공인중개사사무소","addr":"서울특별시 성북구 장월로 76","reg":"11290-2021-00082","tel":"","posts":["네이버-2663934318"],"id":"555"},
+{"name":"에이스부동산사무소","addr":"서울특별시 성북구 동소문동5가 24","reg":"92300000-3629","tel":"","posts":["네이버-2667598138"],"id":"556"},
+{"name":"게이트공인중개사사무소","addr":"서울특별시 마포구 동교로17안길 18, 1층 (서교동)","reg":"11440-2025-00032","tel":"","posts":["네이버-2666943957"],"id":"557"},
+{"name":"힐스테이트부동산중개사무소","addr":"서울특별시 성북구 동소문로44길 43 101동 1층 106호","reg":"11290-2023-00012","tel":"","posts":["네이버-2663461980"],"id":"558"},
+{"name":"강변수부동산공인중개사사무소","addr":"서울특별시 광진구 구의동 599-8 1층 101호","reg":"11215202400010","tel":"","posts":["네이버-2666756276"],"id":"559"},
+{"name":"정부동산중개","addr":"서울특별시 영등포구 대방천로14길 32 외 2필지, 2층 일부(신길동)","reg":"11560-2026-00027","tel":"","posts":["당근-4885384"],"id":"560"},
+{"name":"열린문 공인중개사 사무소","addr":"서울특별시 강남구 봉은사로50길 49","reg":"11680-2025-00051","tel":"02-539-5030","posts":["당근-5265073"],"id":"561"},
+{"name":"하이공인중개사사무소","addr":"서울특별시 용산구 한남대로18길 26 , 1층 101호(한남동)","reg":"11170-2026-00043","tel":"","posts":["당근-5290613"],"id":"562"},
+{"name":"OK리슈빌공인중개사사무소","addr":"서울특별시 성북구 고려대로1길 21 1층(보문동1가)","reg":"92300000-2846","tel":"","posts":["당근-5327735"],"id":"563"},
+{"name":"센트럴공인중개사사무소","addr":"서울특별시 용산구 이태원동 341-7","reg":"11170-2024-00084","tel":"","posts":["당근-5334079"],"id":"564"},
+{"name":"집토스부동산중개 수유본점","addr":"서울특별시 강북구 덕릉로 76, 201,202,203호(수유동)","reg":"11305-2023-00032","tel":"","posts":["집토스-2286102"],"id":"565"}],"direct":["피터팬-20278014","피터팬-20278013","당근-5268000","당근-5105143","당근-4738112","당근-4738138","당근-2493313","당근-4816402","당근-5011941","당근-5280625","당근-5298329","당근-5309052","당근-5311399"]}</script>
 <script>
 const {rows,stations,states}=JSON.parse(document.getElementById('data').textContent);
 const formatter=new Intl.NumberFormat('ko-KR',{maximumFractionDigits:3});
@@ -1218,14 +1257,14 @@ function neighborhood(x){
 }
 for(const x of rows){
  x.neighborhood=neighborhood(x)||related(x).map(neighborhood).find(Boolean)||'';
- x.search=[x.st?x.st+'역':'',x.id,x.src,x.addr,x.ty,x.fl,x.note,x.group,x.usage,x.extra,x.move,officeName(x),x.office?.reg,x.office?.addr].join(' ').toLowerCase();
+ x.search=[x.roomCount===1.5?'1.5룸':'',x.duplex?'복층':'',x.st?x.st+'역':'',x.id,x.src,x.addr,x.ty,x.fl,x.note,x.group,x.usage,x.extra,x.move,officeName(x),x.office?.reg,x.office?.addr].join(' ').toLowerCase();
 }
 const maxLevel=Math.max(...rows.map(x=>Number(x.level)||0));
 for(let i=1;i<=maxLevel;i++){
  $('floorOptions').append(new Option(i+'층 이상',i));
  $('maxFloor').add(new Option(i+'층 이하',i));
 }
-let tab=0,page=0,size=24,filtered=[],pages=[];
+let tab=0,page=0,size=25,filtered=[],pages=[];
 const tabs=['우선 매물','확인 필요','가격 비교','전체'];
 // Rechecked ads keep their original ID in both lists and share one rating record.
 const seoulMode=()=>$('budget').value==='seoul';
@@ -1268,8 +1307,15 @@ function locationOptions(st='',agent=''){
 function scopeOptions(params){
  const seoul=seoulMode();
  if(seoul&&tab===2)tab=3;
+ // Keep the previous two-room minimum and lease filters for archived searches.
+ for(const opt of $('rooms').options){
+  if(['allRooms','eq1.5','halfListed','1.5'].includes(opt.value))opt.hidden=opt.disabled=!seoul;
+ }
+ if(!seoul&&$('rooms').selectedOptions[0]?.disabled)$('rooms').value='2';
+ $('duplexFilter').hidden=!seoul;
+ if(!seoul)$('duplex').checked=false;
  $('tabs').children[2].hidden=seoul;
- $('scopeText').textContent=seoul?'서울 25개 구 · 전용 14평 이상 · 방 2개 이상':'이전 목록 · 5호선 방화~오목교 · 방 2개 이상';
+ $('scopeText').textContent=seoul?'서울 25개 구 · 전용 14평 이상 · 1.5룸·복층 포함':'이전 목록 · 5호선 방화~오목교 · 방 2개 이상';
  $('asOf').textContent=seoul?'2026. 12. 13.':'2026. 12. 08.';
  $('basis').disabled=seoul;
  if(seoul)$('basis').value='net';
@@ -1301,7 +1347,7 @@ function changeTab(state=''){
 const officeBudget=choice=>choice==='offi8'||choice==='offiLiving';
 const hasLivingRoom=x=>x.note.includes('거실 1개');
 function withinBudget(x,choice){
- if(choice==='seoul')return x.atype==='전용'&&x.py>=14&&x.roomCount>=2&&!x.lower&&matchFloor(x.level,'ground','')&&
+ if(choice==='seoul')return x.atype==='전용'&&x.py>=14&&matchRoom(x,'allRooms')&&!x.lower&&matchFloor(x.level,'ground','')&&
   x.dep!=null&&x.dep>=0&&x.dep<=4000&&x.rent>0&&x.rent<=130;
  const office=x.ty==='오피스텔'&&x.atype==='전용'&&x.py>=8&&x.roomCount>=2&&
   x.dep>=0&&x.dep<=8000&&x.rent>0&&x.rent<=100;
@@ -1314,7 +1360,10 @@ function withinBudget(x,choice){
  return x.ty==='오피스텔'?office:basic||large;
 }
 function matchRoom(x,r){
- if(!(x.roomCount>=2))return false;
+ // A duplex describes the layout independently of the number of rooms.
+ if(r==='allRooms')return x.roomCount>=2||x.roomCount===1.5||x.roomCount===1&&x.duplex===true;
+ if(r==='halfListed')return x.roomCount===1.5&&x.note.includes('원문에 1.5룸 명시');
+ if(!(x.roomCount>=1.5))return false;
  if(r.startsWith('eq'))return x.ty!=='투룸 이상'&&x.roomCount===Number(r.slice(2));
  return x.roomCount>=Number(r||2);
 }
@@ -1359,19 +1408,29 @@ function filter(){
   high&&Number(low)>Number(high)?'최대 층을 최소 층 이상으로 설정해 주세요.':'';
  $('warning').hidden=!error;$('warning').textContent=error;
  const kind=$('kind');
- const candidates=error?[]:rows.filter(x=>
+ const duplexOnly=seoul&&$('duplex').checked;
+ const pool=error?[]:rows.filter(x=>
   inScope(x,seoul)&&(!district||x.district===district)&&
   (withinBudget(x,budget)||budget==='all'&&x.state==='가격 비교')&&(!freshOnly||(seoul?x.collection==='seoul':x.fresh))&&
   (!activeOffice||activeOffice===x.agent)&&
   (!st||x.st===st||!seoul&&includeNear&&x.alt[st]!=null)&&
   (!costOnly||money(x)!=null&&money(x)<=(seoul?130:90))&&
-  matchRoom(x,room)&&matchFloor(x.level,low,high)&&
+  matchFloor(x.level,low,high)&&
   (x.ty==='오피스텔'||x.py>=10)&&(x.atype==='전용'||listed&&x.ty!=='오피스텔'&&['공급','표기'].includes(x.atype))&&
   (isNaN(min)||x.py>=min)&&(isNaN(max)||x.py<=max)&&
   (!walkOnly||x.walk&&x.walk<=10&&(!st||st===x.st))&&
   (!withPhoto||x.photo&&!failed.has(x.photo))&&
   q.every(t=>!t||x.search.includes(t))
  );
+ if(seoul){
+  const options=pool.filter(x=>(!kind.value||(kind.value==='officetel')===(x.ty==='오피스텔'))&&
+   (!state||x.state===state)&&(tab===3||x.cls===tab));
+  const half=unique(options.filter(x=>matchRoom(x,'eq1.5')&&(!duplexOnly||x.duplex)));
+  $('halfOnly').text='1.5룸만 · '+num(half.length)+'건';
+  $('halfListed').text='1.5룸 명시만 · '+num(half.filter(x=>matchRoom(x,'halfListed')).length)+'건';
+  $('duplexCount').textContent=num(unique(options.filter(x=>x.duplex&&matchRoom(x,room))).length)+'건';
+ }
+ const candidates=pool.filter(x=>matchRoom(x,room)&&(!duplexOnly||x.duplex));
  const officeOnly=officeBudget(budget);
  $('seoulLimits').hidden=!seoul;
  $('usualLimits').hidden=seoul||officeOnly;
@@ -1504,14 +1563,16 @@ function renderRow(x){
  const area=x.usablePy?'설명상 '+displayPy(x)+'평':x.area?(x.atype||'표기')+' '+displayPy(x)+'평 ('+num(x.area)+'㎡)':'면적 미상';
  const areaLabel=$('sort').value==='region'&&x.st&&x.neighborhood?x.neighborhood:x.district;
  const badge=seoulMode()?'<span class="badge fresh">'+safe(areaLabel)+'</span>':x.state==='가격 비교'?'<span class="badge compare">예산 초과</span>':x.fresh?'<span class="badge fresh">'+(withinBudget(x,'extra')?'예산 확대':'추가')+'</span>':'';
- const rooms=x.ty==='투룸 이상'?'방 2개 이상':'방 '+num(x.roomCount)+'개'+(x.rooms==null?' 추정':'');
- const spec=x.ty==='투룸 이상'?rooms:[x.ty,rooms].filter(Boolean).join(' · ');
+ const half=x.roomCount===1.5;
+ const rooms=half?'1.5룸':x.ty==='투룸 이상'?'방 2개 이상':'방 '+num(x.roomCount)+'개'+(x.rooms==null?' 추정':'');
+ const spec=half?x.ty:x.ty==='투룸 이상'?rooms:[x.ty,rooms].filter(Boolean).join(' · ');
+ const layout=(half?' <span class="layout-tag">1.5룸</span>':'')+(x.duplex?' <span class="layout-tag">복층</span>':'');
  const living=x.ty==='오피스텔'&&hasLivingRoom(x)?'<span class="living"> · 거실 1개</span>':'';
  const fees=x.fee==null?'관리비 확인':'관리비 '+num(x.fee);
  const cost=total==null?'':' · <span class="sum'+(total>(seoulMode()?130:90)?' over':'')+'">월 합계 '+num(total)+'</span>';
  return '<article><div class="row">'+photo(x)+'<div class="info">'+
  '<div class="locbox"><div class="loc"><strong>'+safe(locationName(x))+'</strong>'+(x.st?'<span class="badge'+(x.walk?'':' mute')+'">'+safe(distance)+'</span>':'')+badge+'</div><div class="addr">'+mapAddress(x)+'</div></div>'+
- '<div class="params"><span class="spec">'+safe(spec)+living+'</span><div class="small"><span class="measure">'+safe(area)+'</span> · '+safe(x.fl||'층 미상')+'</div></div>'+
+ '<div class="params"><span class="spec">'+safe(spec)+layout+living+'</span><div class="small"><span class="measure">'+safe(area)+'</span> · '+safe(x.fl||'층 미상')+'</div></div>'+
  '<div class="charge"><div class="price"><small>보증금 / 월세</small>'+num(x.dep)+' / '+num(x.rent)+'</div><div class="small">'+fees+cost+'</div></div></div>'+
  '<div class="cta"><a draggable="false" target="_blank" rel="noopener noreferrer" href="'+safe(x.url)+'" aria-label="'+safe(x.src+' '+x.id+' 매물 원문 열기')+'">'+safe(x.src)+arrow+'</a><small>'+safe(x.id)+'</small></div></div>'+details(x,more)+ratingMarkup(x)+'</article>';
 }
@@ -1559,7 +1620,7 @@ function mountImages(root){
 function show(){
  $('count').textContent=num(filtered.length)+'건';
  $('empty').hidden=filtered.length!==0;
- $('emptyText').textContent=tab===2&&$('budget').value!=='all'?'보증금 · 월세 조건에서 ‘이전 목록 · 가격 비교 포함’을 선택하면 비교용 매물이 표시됩니다.':$('kind').value==='officetel'?'선택한 조건을 충족하는 주거용 오피스텔이 없습니다.':'조건에 맞는 매물이 없습니다. 역이나 필터를 바꿔 보세요.';
+ $('emptyText').textContent=$('duplex').checked?'선택한 조건에 맞는 복층이 없습니다. 방 수를 전체로 바꾸거나 복층만 선택을 해제해 보세요.':tab===2&&$('budget').value!=='all'?'보증금 · 월세 조건에서 ‘이전 목록 · 가격 비교 포함’을 선택하면 비교용 매물이 표시됩니다.':$('kind').value==='officetel'?'선택한 조건을 충족하는 주거용 오피스텔이 없습니다.':'조건에 맞는 매물이 없습니다. 역이나 필터를 바꿔 보세요.';
  observer?.disconnect();
  $('body').innerHTML=(pages[page]||[]).map((items,i,sections)=>{
   const district=items[0].district;
@@ -1601,13 +1662,14 @@ function updateOption(el){
  if(el.id==='budget'&&seoulMode()!==!$('seoulLimits').hidden){
   applyOptions(new URLSearchParams({budget:el.value}));return;
  }
+ if(el.id==='duplex'||el.id==='rooms')$('preset').value='';
  if(el.id==='district'){locationOptions();$('alt').checked=false;tab=3;changeTab();return}
  if(el.id==='budget'&&officeBudget(el.value))$('kind').value='officetel';
  if(el.id==='kind'&&el.value!=='officetel'&&officeBudget($('budget').value))$('budget').value='all';
  if(el.id==='budget'||el.id==='freshOnly'||el.id==='kind'){
   tab=3;changeTab();return;
  }
- if(['minArea','maxArea','basis','floor','maxFloor','rooms','cost','walk'].includes(el.id))$('preset').value='';
+ if(['minArea','maxArea','basis','floor','maxFloor','cost','walk'].includes(el.id))$('preset').value='';
  filter();
 }
 controls.forEach(el=>el.addEventListener(['search','number'].includes(el.type)?'input':'change',()=>updateOption(el)));
@@ -1617,7 +1679,8 @@ $('preset').onchange=()=>{
  if(!choice)return;
  const spacious=choice==='spacious';
  $('minArea').value=spacious?'15':'';
- $('maxArea').value='';$('basis').value='net';$('rooms').value='2';
+ $('maxArea').value='';$('basis').value='net';
+ if(spacious||!seoulMode())$('rooms').value='2';
  $('maxFloor').value='';$('floor').value='ground';
  $('cost').checked=!spacious;$('walk').checked=choice==='quickwalk';
  if($('sort').value!=='region')$('sort').value=spacious?'priority':'cost';
