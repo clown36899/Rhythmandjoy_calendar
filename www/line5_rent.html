@@ -176,7 +176,12 @@ summary::-webkit-details-marker{display:none}
 }
 .views{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
 #clearOffice{font-size:12px;color:var(--accent);max-width:235px;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;height:32px}
-.agency-section:not(:first-child),.agency-section+article{border-top:1px solid var(--line)}
+.district-heading{display:flex;align-items:center;gap:7px;margin:0;padding:12px 21px;background:#edf6f3;color:#135745;font-size:16px;border-bottom:1px solid #d9eae5}
+.district-heading:not(:first-child){border-top:1px solid #d9eae5}
+.district-heading span{font-size:13px;font-weight:650}
+.district-heading small{margin-left:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:#43665e;font-weight:500}
+.district-heading svg,.district-heading span,.district-heading b{flex:none}
+article+.agency-section,.agency-section+.agency-section,.agency-section+article{border-top:1px solid var(--line)}
 .agency-section h2{display:flex;align-items:center;gap:9px;margin:0;padding:10px 21px;background:#f5f1fc;color:#503282;font-size:15px;overflow-wrap:anywhere}
 .agency-section h2 span{flex:none;font-size:12px;color:#6236a4;background:#e9e0f9;border-radius:12px;padding:2px 8px;font-weight:650}
 .agency-section article{box-shadow:inset 3px 0 #d8c8f4}
@@ -191,6 +196,8 @@ summary::-webkit-details-marker{display:none}
 @media(max-width:700px){
  #sort{height:27px}
  .bar span:not(#merged){display:none}
+ .district-heading{padding:10px 15px;font-size:15px}
+ .district-heading small{font-size:11px;margin-left:6px}
  .agency-section h2{padding:9px 15px;font-size:14px}
  .detail summary{column-gap:6px}
  .detail .agent-name{font-size:11px}
@@ -457,7 +464,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 </details>
 <div class="bar controls"><div><b id="activeLabel" hidden>현재 매물 </b><b id="count" aria-live="polite"></b><span>단위 만 원</span><span id="merged"></span></div>
 <div class="views"><button id="clearOffice" hidden></button>
-<select id="sort" aria-label="정렬"><option value="priority">새 매물 우선</option><option value="both">두 사람 평균순</option><option value="joy">조이 별점순</option><option value="seulgi">슬기 별점순</option><option value="std">노선 순</option><option value="cost">월 합계 낮은 순</option><option value="rent">월세 낮은 순</option><option value="dep">보증금 낮은 순</option><option value="walk">도보 짧은 순</option><option value="dist">직선거리 짧은 순</option><option value="area">전용 넓은 순</option><option value="rooms">방 많은 순</option><option value="floor">지상 낮은 층순</option><option value="date">표시일 최신 순</option></select></div>
+<select id="sort" aria-label="정렬"><option value="region">지역별 · 강서 우선</option><option value="priority">새 매물 우선</option><option value="both">두 사람 평균순</option><option value="joy">조이 별점순</option><option value="seulgi">슬기 별점순</option><option value="std">노선 순</option><option value="cost">월 합계 낮은 순</option><option value="rent">월세 낮은 순</option><option value="dep">보증금 낮은 순</option><option value="walk">도보 짧은 순</option><option value="dist">직선거리 짧은 순</option><option value="area">전용 넓은 순</option><option value="rooms">방 많은 순</option><option value="floor">지상 낮은 층순</option><option value="date">표시일 최신 순</option></select></div>
 </div>
 <section class="results" aria-label="매물 목록"><div id="body"></div><div id="empty" hidden><span id="emptyText"></span><button id="allMatches" hidden></button></div></section>
 <div class="foot"><button id="prev">이전</button><span id="page"></span><button id="next">다음</button></div>
@@ -471,7 +478,7 @@ a.map-address{color:inherit;overflow-wrap:anywhere;-webkit-user-drag:none}
 <p>도보 시간과 거리는 광고의 교통 안내를 따릅니다. 역이 확인되지 않은 집은 동네 이름으로 표시합니다. 동까지만 공개된 주소는 네이버 지도에서 주변 위치를 보여 줍니다.</p>
 <p>주소·층·방 수·면적·금액이 비슷한 광고는 한 집으로 묶었습니다. 다른 호실일 수 있으므로 상세 정보에 원문과 광고별 조건을 남겼습니다. ‘관리비 포함’은 관리비가 확인된 광고의 월 합계를 기준으로 합니다.</p>
 <p>이전 목록은 12월 8일에 정리한 5호선 방화~오목교 구간입니다. 당시 조건을 적용하며 가격 비교용 광고와 과거 계약은 새 서울 목록에서 제외합니다. 이전 목록의 ‘거실 명시’는 방과 거실이 따로 적힌 오피스텔입니다.</p>
-<p>같은 부동산의 매물이 2건 이상이면 첫 매물 위치에 모아 표시합니다. 등록번호를 우선 비교하고, 번호가 없으면 상호와 사무소 주소로 구분합니다. 직거래와 사무소 미확인 매물은 각각 표시합니다. 여러 부동산이 올린 집은 한 번만 표시하며, 상세 정보에서 다른 광고와 공개된 사무소 연락처도 볼 수 있습니다.</p>
+<p>기본 정렬은 강서구 화곡동과 까치산역 주변부터 시작해 양천구, 구로구 등 인접 지역 순으로 보여 줍니다. 같은 동의 매물을 모은 뒤 그 안에서 같은 부동산의 매물을 묶습니다. 다른 정렬을 고르면 지역 구분 없이 같은 부동산의 매물을 모아 표시합니다. 등록번호를 우선 비교하고, 번호가 없으면 상호와 사무소 주소로 구분합니다. 직거래와 사무소 미확인 매물은 각각 표시합니다. 여러 부동산이 올린 집은 한 번만 표시하며, 상세 정보에서 다른 광고와 공개된 사무소 연락처도 볼 수 있습니다.</p>
 <p>표시일은 출처별 게시일, 등록일 또는 확인일입니다. 관리비를 알 수 없으면 월 합계를 비웠습니다. ‘표기’ 면적은 전용 여부가 불명확하며 연면적과 대지면적은 전용면적이 아닙니다. 일부 사이트의 접근 제한과 비공개 매물로 인해 전체 시장을 포괄하지 않습니다.</p></details>
 </main>
 <script type="application/json" id="data">{"rows":[{"src":"당근","id":"5094798","url":"https://realty.daangn.com/articles/5094798","st":"우장산","dep":3000.0,"rent":80.0,"fee":7.0,"ty":"빌라","addr":"강서구 강서로47다길 9 (내발산동)","fl":"5층/5층","area":33.1,"atype":"전용","rooms":2.0,"walk":9,"dist":null,"move":"즉시","date":"2026-11-20","park":"가능","note":"","state":"도보 10분","extra":"","base":"위치 탭","usage":"단독주택","sourceLink":"","alt":{"발산":755,"마곡":1177},"group":"","cls":0,"lower":false,"dateKind":"게시","photo":"https://img.kr.gcp-karroter.net/realty/article/5094798/01M7VXM46V3YBXTQFN6VZVQZSR.png?q=95&s=300x300&service=realty&t=crop&f=webp"},
@@ -1204,7 +1211,13 @@ const related=x=>groups.get(x.group)||[x];
 const identity=x=>groups.has(x.group)?x.group:x.url;
 const officeName=x=>x.office?.name||(x.agent==='direct'?'직거래':'중개사무소 미확인');
 const displayPy=x=>num(Number(x.py.toFixed(2)));
+// Road addresses can carry a legal neighborhood in parentheses or in a related ad.
+function neighborhood(x){
+ const lot=x.addr.split(' ')[1]||'';
+ return /(?:동|가)$/.test(lot)?lot:x.addr.match(/\(([^, ()]+(?:동|가))(?=[, )]|$)/)?.[1];
+}
 for(const x of rows){
+ x.neighborhood=neighborhood(x)||related(x).map(neighborhood).find(Boolean)||'';
  x.search=[x.st?x.st+'역':'',x.id,x.src,x.addr,x.ty,x.fl,x.note,x.group,x.usage,x.extra,x.move,officeName(x),x.office?.reg,x.office?.addr].join(' ').toLowerCase();
 }
 const maxLevel=Math.max(...rows.map(x=>Number(x.level)||0));
@@ -1218,6 +1231,27 @@ const tabs=['우선 매물','확인 필요','가격 비교','전체'];
 const seoulMode=()=>$('budget').value==='seoul';
 const inScope=(x,seoul)=>seoul?!!x.collection:x.collection!=='seoul';
 const districtOrder=(a,b)=>a.localeCompare(b,'ko');
+// Keep nearby districts together without inferring coordinates from a station name.
+const districtSequence=[
+ '강서구','양천구','구로구','영등포구','금천구','관악구','동작구',
+ '마포구','서대문구','은평구','종로구','중구','용산구',
+ '성북구','강북구','도봉구','노원구','중랑구','동대문구','성동구','광진구',
+ '서초구','강남구','송파구','강동구'
+];
+const districtRank=new Map(districtSequence.map((name,i)=>[name,i]));
+const districtTotals=new Map();
+const locality=x=>x.neighborhood||locationName(x);
+const nearKkachisan=new Set(rows.filter(x=>x.st==='까치산').map(x=>x.district+' '+locality(x)));
+function areaRank(x){
+ if(x.district==='강서구'&&x.neighborhood==='화곡동')return 0;
+ return nearKkachisan.has(x.district+' '+locality(x))?1:2;
+}
+function regionOrder(a,b){
+ return (districtRank.get(a.district)??Infinity)-(districtRank.get(b.district)??Infinity)||
+  districtOrder(a.district,b.district)||areaRank(a)-areaRank(b)||districtOrder(locality(a),locality(b))||
+  Number(b.st==='까치산')-Number(a.st==='까치산')||Number(b.st==='화곡')-Number(a.st==='화곡')||
+  a.cls-b.cls||b.date.localeCompare(a.date)||a.rent-b.rent;
+}
 const officeChoices=[...$('office').options];
 function locationOptions(st='',agent=''){
  const seoul=seoulMode(),district=$('district').value;
@@ -1374,7 +1408,10 @@ function filter(){
  const selected=state?unique(eligible.filter(x=>x.state===state)):full;
  filtered=selected.filter(x=>tab===3||x.cls===tab);
  const k=$('sort').value;
- if(seoul&&k==='std'){
+ const regional=k==='region';
+ if(regional){
+  filtered.sort(regionOrder);
+ }else if(seoul&&k==='std'){
   filtered.sort((a,b)=>districtOrder(a.addr,b.addr));
  }else if(seoul&&k==='priority'){
   filtered.sort((a,b)=>a.cls-b.cls||b.date.localeCompare(a.date)||Number(!!b.photo)-Number(!!a.photo)||a.rent-b.rent);
@@ -1392,16 +1429,22 @@ function filter(){
  }
  // Group only deduplicated homes. An unknown office or a direct ad has no shared owner key.
  const sections=new Map();
+ districtTotals.clear();
  for(const x of filtered){
-  const key=x.office||x;
+  if(regional)districtTotals.set(x.district,(districtTotals.get(x.district)||0)+1);
+  const key=regional&&x.office?x.district+' '+locality(x)+' '+x.office.id:x.office||x;
   if(!sections.has(key))sections.set(key,[]);
   sections.get(key).push(x);
  }
- // Keep an office together even when the next page would normally start mid-group.
+ // Keep a district on one page when it fits, and never split a brokerage group.
  pages=[];
- let used=0;
+ let used=0,lastDistrict='';
  for(const items of sections.values()){
-  if(!used||used+items.length>size){pages.push([]);used=0}
+  const district=items[0].district;
+  const total=districtTotals.get(district);
+  const startDistrict=regional&&lastDistrict!==district&&total<=size;
+  if(!used||used+(startDistrict?total:items.length)>size){pages.push([]);used=0}
+  lastDistrict=district;
   pages[pages.length-1].push(items);
   used+=items.length;
  }
@@ -1410,7 +1453,7 @@ function filter(){
  $('jump').innerHTML=place?[link(place.zt,'집토스'),link(place.zr,'자리톡'),link(place.dg,'당근 지도')].join(' '):'';
  $('clearOffice').hidden=!activeOffice;
  if(activeOffice)$('clearOffice').textContent=$('office').selectedOptions[0].text+' ×';
- $('merged').textContent=sections.size<filtered.length?'부동산별 묶음 · 중복 제거':'중복 자동 정리';
+ $('merged').textContent=regional?'지역별 묶음 · 중복 제거':sections.size<filtered.length?'부동산별 묶음 · 중복 제거':'중복 자동 정리';
  $('allMatches').hidden=!!error||tab===3||full.length===0;
  $('allMatches').textContent='전체 탭에서 '+num(full.length)+'건 보기';
  page=0;show();
@@ -1425,7 +1468,7 @@ const observer='IntersectionObserver' in window?new IntersectionObserver(entries
  }
 },{rootMargin:'160px 0px'}):null;
 function locationName(x){
- return x.st?x.st+'역':x.addr.match(/\(([^, ()]+동(?:\d+가)?)/)?.[1]||x.addr.split(' ')[1]||x.district;
+ return x.st?x.st+'역':x.neighborhood||x.addr.split(' ')[1]||x.district;
 }
 function photo(x){
  const img=x.photo&&!failed.has(x.photo)?'<img width="96" height="72" draggable="false" decoding="async" referrerpolicy="no-referrer" alt="'+safe(locationName(x)+' '+x.ty+' 대표 사진')+'" data-src="'+safe(x.photo)+'">':'';
@@ -1459,7 +1502,8 @@ function renderRow(x){
  const total=money(x),st=$('station').value,more=st&&x.st!==st?st+'역 직선 약 '+x.alt[st]+'m':'';
  const distance=x.walk?'도보 '+x.walk+'분':x.dist!=null?'직선 약 '+x.dist+'m':'거리 미확인';
  const area=x.usablePy?'설명상 '+displayPy(x)+'평':x.area?(x.atype||'표기')+' '+displayPy(x)+'평 ('+num(x.area)+'㎡)':'면적 미상';
- const badge=seoulMode()?'<span class="badge fresh">'+safe(x.district)+'</span>':x.state==='가격 비교'?'<span class="badge compare">예산 초과</span>':x.fresh?'<span class="badge fresh">'+(withinBudget(x,'extra')?'예산 확대':'추가')+'</span>':'';
+ const areaLabel=$('sort').value==='region'&&x.st&&x.neighborhood?x.neighborhood:x.district;
+ const badge=seoulMode()?'<span class="badge fresh">'+safe(areaLabel)+'</span>':x.state==='가격 비교'?'<span class="badge compare">예산 초과</span>':x.fresh?'<span class="badge fresh">'+(withinBudget(x,'extra')?'예산 확대':'추가')+'</span>':'';
  const rooms=x.ty==='투룸 이상'?'방 2개 이상':'방 '+num(x.roomCount)+'개'+(x.rooms==null?' 추정':'');
  const spec=x.ty==='투룸 이상'?rooms:[x.ty,rooms].filter(Boolean).join(' · ');
  const living=x.ty==='오피스텔'&&hasLivingRoom(x)?'<span class="living"> · 거실 1개</span>':'';
@@ -1487,6 +1531,11 @@ function agencyDetails(x){
  return (others.length?'<div class="related"><b>같은 집 추정 · 다른 광고</b>'+links+'</div>':'')+
   agents.map(officeInfo).join('');
 }
+function districtHeading(district){
+ const areas=[...new Set(filtered.filter(x=>x.district===district).map(locality))];
+ const pin='<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>';
+ return '<h2 class="district-heading">'+pin+'<b>'+safe(district)+'</b><span>'+num(districtTotals.get(district))+'건</span><small>'+safe(areas.join(' · '))+'</small></h2>';
+}
 function agencySection(items){
  if(items.length===1)return renderRow(items[0]);
  return '<section class="agency-section"><h2>'+safe(officeName(items[0]))+'<span>'+num(items.length)+'건</span></h2>'+
@@ -1512,7 +1561,11 @@ function show(){
  $('empty').hidden=filtered.length!==0;
  $('emptyText').textContent=tab===2&&$('budget').value!=='all'?'보증금 · 월세 조건에서 ‘이전 목록 · 가격 비교 포함’을 선택하면 비교용 매물이 표시됩니다.':$('kind').value==='officetel'?'선택한 조건을 충족하는 주거용 오피스텔이 없습니다.':'조건에 맞는 매물이 없습니다. 역이나 필터를 바꿔 보세요.';
  observer?.disconnect();
- $('body').innerHTML=(pages[page]||[]).map(agencySection).join('');
+ $('body').innerHTML=(pages[page]||[]).map((items,i,sections)=>{
+  const district=items[0].district;
+  const start=$('sort').value==='region'&&(!i||sections[i-1][0].district!==district);
+  return (start?districtHeading(district):'')+agencySection(items);
+ }).join('');
  paintVotes();
  mountImages($('body'));
  $('page').textContent=(pages.length?page+1:0)+' / '+pages.length;
@@ -1567,7 +1620,7 @@ $('preset').onchange=()=>{
  $('maxArea').value='';$('basis').value='net';$('rooms').value='2';
  $('maxFloor').value='';$('floor').value='ground';
  $('cost').checked=!spacious;$('walk').checked=choice==='quickwalk';
- $('sort').value=spacious?'priority':'cost';
+ if($('sort').value!=='region')$('sort').value=spacious?'priority':'cost';
  tab=3;
  changeTab();
 };
