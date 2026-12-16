@@ -14068,6 +14068,17 @@ async function runNowModeSelfTest() {
     () => ensureBrowserInspectionUsable({ status: 'failed', error: 'page.waitForTimeout: Page crashed' }, 'audit'),
     /Page crashed/,
   );
+  // A real timeout must terminate only the isolated test child. Completed
+  // and rejected checks must disarm their timers before the next task.
+  const probeTest = spawnSync(process.execPath, ['--input-type=module', '-e', `
+    ${guardSessionProbe.toString()}
+    if (await guardSessionProbe('ready', async () => 'ok', 20) !== 'ok') process.exit(1);
+    await guardSessionProbe('failed', async () => { throw new Error('probe error'); }, 20)
+      .then(() => process.exit(2), error => { if (error.message !== 'probe error') process.exit(3); });
+    await guardSessionProbe('spacecloud', () => new Promise(() => {}), 60);
+  `], { encoding: 'utf8', timeout: 5000 });
+  assert.equal(probeTest.status, 75, probeTest.stderr);
+  assert.match(probeTest.stderr, /spacecloud session probe stalled/);
   assert.equal(browserSessionRecoveryNeeded([crashedSession]), true);
   assert.equal(browserSessionRecoveryNeeded([{ ...crashedSession, status: 'login_required' }]), false);
   assert.match(sessionProblemMessage('naver', crashedSession), /로그인 만료 확정 아님/);
@@ -14268,12 +14279,28 @@ async function runNowModeSelfTest() {
   };
 }
 
+// A wedged browser can leave cookies(), newPage() or close() pending even
+// when individual HTTP calls have timeouts. Never race a live profile against
+// another worker. systemd owns the process group and restarts the watcher.
+// Only guard session probes, never a reservation mutation or SMS delivery.
+async function guardSessionProbe(platform, probe, timeoutMs = 180_000) {
+  const timer = setTimeout(() => {
+    console.error(`[spacecloud-watch] ${platform} session probe stalled for ${timeoutMs}ms; exiting for supervisor restart`);
+    process.exit(75);
+  }, timeoutMs);
+  try {
+    return await probe();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function checkAutomationSessionStatuses(args, context) {
   const statuses = [];
   const priorState = await readJsonObject(path.join(args.workDir, 'session-check-state.json'));
   const previousStatuses = Array.isArray(priorState.statuses) ? priorState.statuses : [];
   const salt = await sessionDiagnosticSalt(args.workDir);
-  const checkPlatform = async (platform, callback) => {
+  const inspectPlatform = async (platform, callback) => {
     const before = await collectSessionCookieSnapshot(context, platform, salt);
     let result = null;
     let error = null;
@@ -14318,6 +14345,10 @@ async function checkAutomationSessionStatuses(args, context) {
       ...failureObservation,
     });
   };
+
+  const checkPlatform = (platform, callback) => args.command === 'watch'
+    ? guardSessionProbe(platform, () => inspectPlatform(platform, callback))
+    : inspectPlatform(platform, callback);
 
   await checkPlatform('naver', () => checkNaverSmartplaceLogin(context, {
       businessId: args.naverBusinessId,
