@@ -30,6 +30,20 @@ const calendarSync = calendarSyncFactory
   ? calendarSyncFactory.create({
     roomConfigs,
     roomKeys,
+    onStatus: (incomplete) => {
+      let warning = document.getElementById('calendar-sync-warning');
+      if (!incomplete) {
+        warning?.remove();
+        return;
+      }
+      if (warning) return;
+      warning = document.createElement('div');
+      warning.id = 'calendar-sync-warning';
+      warning.setAttribute('role', 'alert');
+      warning.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:8px;background:#fff1cf;color:#652d00;text-align:center;font:600 13px/1.5 sans-serif;pointer-events:none;user-select:none';
+      warning.textContent = '일부 예약을 확인할 수 없습니다. 빈 시간도 예약돼 있을 수 있습니다. 자동으로 다시 확인합니다.';
+      document.body.appendChild(warning);
+    },
     onSyncComplete: ({ reason }) => refreshCurrentViewFromIndex(reason || '변경분 반영 후')
   })
   : null;
@@ -68,11 +82,8 @@ function fetchSyncedEvents(fetchInfo, successCallback, failureCallback) {
 function refreshCurrentViewFromIndex(reason) {
   clearTimeout(_currentViewRefreshTimer);
   _currentViewRefreshTimer = setTimeout(() => {
-    const curCal = calendar?._curCal;
-    if (curCal && typeof curCal.refetchEvents === 'function') {
-      curCal.refetchEvents();
-      console.log(`🔄 [v10 sync] ${reason} 인덱스 반영 후 현재 화면 다시 표시`);
-    }
+    // SwipeCalendar retains adjacent slides, including previously failed loads.
+    for (const slide of getSwipeCalendarInstances()) slide.refetchEvents?.();
     if (singleRoomCalendar && typeof singleRoomCalendar.refetchEvents === 'function') {
       singleRoomCalendar.refetchEvents();
     }
