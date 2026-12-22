@@ -85,8 +85,8 @@ def fetch_booking_ledger_rows():
                 SELECT id, source_platform, source_mode, current_status,
                        reservation_number, reserver_name, product, room_key,
                        CAST(reservation_date AS CHAR) AS reservation_date,
-                       TIME_FORMAT(start_time, '%%H:%%i:%%s') AS start_time,
-                       TIME_FORMAT(end_time, '%%H:%%i:%%s') AS end_time,
+                       TIME_FORMAT(start_time, '%H:%i:%s') AS start_time,
+                       TIME_FORMAT(end_time, '%H:%i:%s') AS end_time,
                        CAST(updated_at AS CHAR) AS updated_at
                 FROM rhythmjoy_booking_ledger
                 WHERE (
@@ -98,9 +98,8 @@ def fetch_booking_ledger_rows():
                 )
                   AND current_status = 'confirmed'
                   AND COALESCE(source_mode, '') <> 'admin-task-anchor'
-                  AND reservation_date >= DATE_SUB(CURDATE(), INTERVAL %s DAY)
                 ORDER BY reservation_date, start_time, room_key, id
-            """, (FULL_SYNC_PAST_DAYS,))
+            """)
             return cur.fetchall()
     finally:
         conn.close()
@@ -116,9 +115,8 @@ def fetch_admin_reservation_rows():
                        CAST(updated_at AS CHAR) AS updated_at
                 FROM rhythmjoy_admin_reservations
                 WHERE status <> 'canceled'
-                  AND reservation_date >= DATE_SUB(CURDATE(), INTERVAL %s DAY)
                 ORDER BY reservation_date, start_hour, room_key, id
-            """, (FULL_SYNC_PAST_DAYS,))
+            """)
             return cur.fetchall()
     finally:
         conn.close()
@@ -317,15 +315,57 @@ def atomic_write_json(path, data):
     os.replace(str(tmp_path), str(path))
 
 
+def publish_history(ledger_rows, admin_rows):
+    events, _ = build_db_calendar_events(ledger_rows, admin_rows)
+    months = {}
+    for event in events:
+        # Older slots are public availability only. Never copy customer fields.
+        slot = {key: event[key] for key in ('start', 'end', 'className', 'color', 'textColor')}
+        slot['title'] = '예약'
+        slot['extendedProps'] = {
+            'roomKey': slot['className'],
+            'roomName': ROOMS[slot['className']]['name'],
+        }
+        slot['id'] = f"{slot['className']}:{slot['start']}:{slot['end']}"
+        months.setdefault(slot['start'][:7], []).append(slot)
+
+    history = {}
+    for path in DATA_DIR.glob('history-[0-9][0-9][0-9][0-9]-[0-9][0-9].json'):
+        months.setdefault(path.stem[8:], [])
+    for month, slots in months.items():
+        path = DATA_DIR / f'history-{month}.json'
+        digest = hashlib.sha256(json.dumps(slots, sort_keys=True).encode()).hexdigest()
+        if slots:
+            history[month] = digest
+        payload = {'events': slots}
+        if not path.exists() or path.read_text(encoding='utf-8') != json.dumps(
+            payload, ensure_ascii=False, separators=(',', ':')
+        ):
+            atomic_write_json(path, payload)
+    return history
+
+
 def sync_once():
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     ledger_rows = fetch_booking_ledger_rows()
     admin_rows = fetch_admin_reservation_rows()
-    all_events, ledger_meta = build_db_calendar_events(ledger_rows, admin_rows)
-    ledger_meta = {'ok': True, **ledger_meta}
     coverage_start = (
         (utc_now() + timedelta(hours=9)).date() - timedelta(days=FULL_SYNC_PAST_DAYS)
     ).isoformat()
+    def partition(rows):
+        recent, older = [], []
+        for row in rows:
+            date = str(row.get('reservation_date') or '')[:10]
+            if date:
+                target = recent if date >= coverage_start else older
+                target.append(row)
+        return recent, older
+
+    ledger_rows, old_ledger = partition(ledger_rows)
+    admin_rows, old_admin = partition(admin_rows)
+    all_events, ledger_meta = build_db_calendar_events(ledger_rows, admin_rows)
+    ledger_meta = {'ok': True, **ledger_meta}
+    history = publish_history(old_ledger, old_admin)
     room_meta = {}
     for room_key, room in ROOMS.items():
         room_count = sum(1 for event in all_events if event.get('className') == room_key)
@@ -355,6 +395,7 @@ def sync_once():
         'contentHash': content_hash,
         'timeZone': TIME_ZONE,
         'coverageStart': coverage_start,
+        'history': history,
         'rooms': room_meta,
         'ledger': ledger_meta,
         'adminSource': 'rhythmjoy_admin_reservations',

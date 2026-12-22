@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import sys
 import tempfile
 import types
@@ -99,6 +100,27 @@ def main():
             except RuntimeError as error:
                 assert str(error) == 'db unavailable'
             assert cache.EVENTS_FILE.read_text(encoding='utf-8') == '{"lastGood":true}'
+            cache.fetch_booking_ledger_rows = lambda: [
+                dict(row, reservation_date='2020-01-31') for row in rows
+            ] + [ledger_row(id=20, reservation_date='2099-01-01')]
+            cache.fetch_admin_reservation_rows = lambda: [
+                dict(admin_rows[0], reservation_date='2020-02-01')
+            ]
+            payload = cache.sync_once()
+            assert [event['id'] for event in payload['events']] == ['ledger:20']
+            assert set(payload['history']) == {'2020-01', '2020-02'}
+            january = cache.DATA_DIR / 'history-2020-01.json'
+            slots = json.loads(january.read_text())['events']
+            assert len(slots) == 3
+            assert {slot['extendedProps']['roomKey'] for slot in slots} == {'c', 'd', 'e'}
+            assert all(slot['title'] == '예약' and 'description' not in slot
+                       and set(slot['extendedProps']) == {'roomKey', 'roomName'} for slot in slots)
+            assert slots[-1]['end'] == '2020-02-01T00:00:00+09:00'
+            cache.fetch_admin_reservation_rows = lambda: [
+                dict(admin_rows[0], reservation_date='2020-02-01', status='canceled')
+            ]
+            assert set(cache.sync_once()['history']) == {'2020-01'}
+            assert json.loads((cache.DATA_DIR / 'history-2020-02.json').read_text())['events'] == []
     finally:
         cache.DATA_DIR = original_data_dir
         cache.EVENTS_FILE = original_events_file

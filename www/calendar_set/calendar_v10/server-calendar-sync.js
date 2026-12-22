@@ -44,8 +44,8 @@
     let cachedData = null;
     let refreshPromise = null;
 
-    async function fetchCache() {
-      const response = await fetchWithTimeout(DATA_URL);
+    async function fetchCache(url = DATA_URL) {
+      const response = await fetchWithTimeout(url);
       if (!response.ok) {
         const error = new Error(`Server calendar cache request failed: ${response.status}`);
         error.status = response.status;
@@ -69,9 +69,10 @@
         const prevStamp = cacheStamp(cachedData);
         const nextData = await fetchCache();
         const nextStamp = cacheStamp(nextData);
+        const historyChanged = JSON.stringify(cachedData?.history) !== JSON.stringify(nextData.history);
         cachedData = nextData;
 
-        const changed = prevStamp !== nextStamp ? 1 : 0;
+        const changed = prevStamp !== nextStamp || historyChanged ? 1 : 0;
         if (changed > 0 && prevStamp !== null) {
           onSyncComplete({ reason });
         }
@@ -94,7 +95,15 @@
       const rangeStartMs = toMs(fetchInfo.start) ?? 0;
       const rangeEndMs = toMs(fetchInfo.end) ?? Date.now();
 
-      return data.events.filter(event => overlapsRange(event, rangeStartMs, rangeEndMs));
+      // Include the preceding day for bookings crossing midnight in Korea.
+      const first = new Date(rangeStartMs - 15 * 3600000).toISOString().slice(0, 7);
+      const last = new Date(rangeEndMs + 9 * 3600000 - 1).toISOString().slice(0, 7);
+      const months = Object.keys(data.history || {}).filter(month => month >= first && month <= last);
+      const pages = await Promise.all(months.map(month =>
+        fetchCache(DATA_URL.replace('events.json', `history-${month}.json?v=${data.history[month]}`))
+      ));
+      return pages.flatMap(page => page.events).concat(data.events)
+        .filter(event => overlapsRange(event, rangeStartMs, rangeEndMs));
     }
 
     async function hasUsableCache() {
@@ -107,12 +116,7 @@
       loadEvents,
       refresh,
       syncAllRooms: refresh,
-      readEventsInRange: async (start, end) => {
-        const data = await ensureCache();
-        const rangeStartMs = toMs(start) ?? 0;
-        const rangeEndMs = toMs(end) ?? Date.now();
-        return data.events.filter(event => overlapsRange(event, rangeStartMs, rangeEndMs));
-      }
+      readEventsInRange: (start, end) => loadEvents({ start, end })
     };
   }
 
