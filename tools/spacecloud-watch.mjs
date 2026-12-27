@@ -6699,7 +6699,7 @@ async function notifyWithCooldown(args, key, text, {
   }
 }
 
-async function notifyOnStateChange(args, key, stateSignature, text) {
+async function notifyOnStateChange(args, key, stateSignature, text, timestamp = Date.now()) {
   const state = await readJsonObject(args.notifyState);
   const previous = state[key] || {};
   if (notificationSuppressedByState(previous, stateSignature)) {
@@ -6707,7 +6707,7 @@ async function notifyOnStateChange(args, key, stateSignature, text) {
     return { sent: false, reason: 'state-unchanged' };
   }
 
-  const now = new Date().toISOString();
+  const now = new Date(timestamp).toISOString();
   const textPreview = compactTelegramText(text).replace(/\s+/g, ' ').slice(0, 240);
   try {
     const result = await sendTelegram(args, text);
@@ -9195,46 +9195,97 @@ async function notifySmsState(args, row) {
   return notifyOnStateChange(args, key, 'healthy', smsSuccessMessage([row]));
 }
 
-async function notifyNaverPhoneAccess(args, phoneVisible, now = Date.now()) {
+async function notifyNaverPhoneAccess(args, phoneVisible, now = Date.now(), task, snapshot = []) {
   if (!args.telegram || args.dryRun || process.env.TELEGRAM_DRY_RUN === '1') return;
   const key = 'system:naver-phone-access';
   const state = await readJsonObject(args.notifyState);
   const previous = state[key] || {};
   const at = new Date(now).toISOString();
+  const entry = { ...previous, startedAt: previous.startedAt || at };
+  if (phoneVisible === false && !entry.blockedAt) {
+    entry.blockedAt = at;
+    delete entry.recoveredAt;
+  }
   if (phoneVisible === true) {
-    state[key] = { startedAt: previous.startedAt || at, lastVerifiedAt: at };
-    await writeJson(args.notifyState, state);
-    return;
+    entry.lastVerifiedAt = at;
+    if (entry.blockedAt) {
+      entry.recoveredAt = at;
+      delete entry.blockedAt;
+    } else if (!entry.recoveredAt) {
+      state[key] = { startedAt: entry.startedAt, lastVerifiedAt: at };
+      await writeJson(args.notifyState, state);
+      return;
+    }
   }
 
-  const entry = {
-    ...previous,
-    startedAt: previous.startedAt || at,
-    blockedAt: previous.blockedAt || (phoneVisible === false ? at : null),
-  };
-  if (!previous.startedAt || entry.blockedAt !== (previous.blockedAt || null)) {
+  // The outbox is authoritative even when the next retry is hours away.
+  // Overlay this cycle's outcome because the snapshot precedes the lookup.
+  const affected = new Map(snapshot.map(row => [row.taskId, row]));
+  if (task && (phoneVisible === false || affected.has(task.taskId))) {
+    affected.set(task.taskId, { ...affected.get(task.taskId), ...task, deliveryStatus: task.sms.status });
+  }
+  if ((entry.blockedAt || entry.recoveredAt) && affected.size) entry.taskIds = [...affected.keys()];
+  if (JSON.stringify(previous) !== JSON.stringify(entry)) {
     state[key] = entry;
     await writeJson(args.notifyState, state);
   }
 
-  const lastActivity = Date.parse(entry.lastVerifiedAt || entry.startedAt);
-  const signature = entry.blockedAt ? 'problem:phone-not-visible'
-    : now - lastActivity >= DAY_MS ? 'warning:phone-unverified-24h' : '';
-  if (!signature || notificationSuppressedByState(entry, signature)) return;
-  const lastAttemptAt = Date.parse(entry.lastAttemptAt || '');
-  if (entry.result?.sent === false && now - lastAttemptAt < SESSION_EXPIRY_NOTIFY_RETRY_MS
-      && (!entry.blockedAt || Date.parse(entry.blockedAt) <= lastAttemptAt)) return;
+  const retryLater = item => item?.result?.sent === false
+    && now - Date.parse(item.lastAttemptAt) < SESSION_EXPIRY_NOTIFY_RETRY_MS;
+  const rows = [...affected.values()];
+  const sent = rows.filter(r => ['sent', 'already_sent'].includes(r.deliveryStatus)).length;
+  const skipped = rows.filter(r => r.deliveryStatus === 'skipped').length;
+  const remaining = rows.length - sent - skipped;
+  const summary = rows.length
+    ? `예약 안내문자 발송 성공 ${sent}건 · 발송 제외 ${skipped}건 · 대기 또는 확인 필요 ${remaining}건`
+    : '이번 인증 오류와 연결된 문자 처리 기록이 없습니다.';
+  if (entry.recoveredAt) {
+    if (retryLater(entry) && Date.parse(entry.lastAttemptAt) >= Date.parse(entry.recoveredAt)) return;
+    const result = await notifyOnStateChange(args, key, 'healthy', compactNotice(
+      '✅ 네이버 전화번호 조회 복구', [summary, '실제 예약에서 전화번호 조회에 성공했습니다.'],
+    ), now);
+    if (result.sent || result.reason === 'state-unchanged') {
+      const latest = await readJsonObject(args.notifyState);
+      latest[key] = { startedAt: entry.startedAt, lastVerifiedAt: entry.lastVerifiedAt };
+      await writeJson(args.notifyState, latest);
+    }
+    return;
+  }
 
-  const text = entry.blockedAt
-    ? compactNotice('⚠️ 네이버 전화번호 조회 본인 인증 필요', [
-        '예약 상세에서 발송에 필요한 전화번호를 확인하지 못했습니다.',
+  if (!entry.blockedAt) {
+    const signature = 'warning:phone-unverified-24h';
+    if (now - Date.parse(entry.lastVerifiedAt || entry.startedAt) < DAY_MS
+        || notificationSuppressedByState(entry, signature) || retryLater(entry)) return;
+    return notifyOnStateChange(args, key, signature, compactNotice('⚠️ 네이버 전화번호 조회 인증 상태 확인', [
+      '24시간 동안 자동화에서 전화번호 조회 성공 기록이 없습니다.',
+      '미니PC 네이버 스마트플레이스에서 개인정보 조회가 열리는지 확인해 주세요.',
+    ]), now);
+  }
+
+  const base = 'problem:phone-not-visible';
+  const alerted = entry.lastSentAt && entry.stateSignature?.startsWith(base);
+  if ((!alerted || now - Date.parse(entry.lastSentAt) >= 30 * 60_000)
+      && !(retryLater(entry) && Date.parse(entry.lastAttemptAt) >= Date.parse(entry.blockedAt))) {
+    await notifyOnStateChange(args, key, alerted ? `${base}:${entry.lastSentAt}` : base,
+      compactNotice('🚨 네이버 전화번호 조회 본인 인증 필요', [
+        '예약 상세에서 전화번호가 보이지 않아 안내문자 발송이 지연될 수 있습니다.',
+        summary,
         '미니PC 네이버 스마트플레이스 상단의 개인정보 조회에서 본인 인증해 주세요.',
-      ])
-    : compactNotice('⚠️ 네이버 전화번호 조회 인증 상태 확인', [
-        '24시간 동안 자동화에서 전화번호 조회 성공 기록이 없습니다.',
-        '미니PC 네이버 스마트플레이스에서 개인정보 조회가 열리는지 확인해 주세요.',
-      ]);
-  return notifyOnStateChange(args, key, signature, text);
+      ]), now);
+  }
+
+  for (const row of rows) {
+    if (row.currentBooking === 0 || !['phone_lookup_failed', 'pending', 'failed'].includes(row.deliveryStatus)) continue;
+    const start = parseKstMysqlTimestamp(`${row.date} ${row.startTime}`)?.getTime();
+    if (!(start > now && start - now <= (args.urgentWindowMinutes ?? 180) * 60_000)) continue;
+    const urgentKey = `${key}:urgent:${row.taskId}`;
+    const signature = `problem:${entry.blockedAt}:${start}`;
+    if (notificationSuppressedByState(state[urgentKey], signature) || retryLater(state[urgentKey])) continue;
+    await notifyOnStateChange(args, urgentKey, signature, compactNotice('🚨 이용 임박 · 예약 안내문자 미발송', [
+      `${taskTimeText(row)} · ${String(row.roomKey).toUpperCase()}홀 · 작업 #${row.taskId}`,
+      '네이버 개인정보 조회 인증과 문자 발송 상태를 확인해 주세요.',
+    ]), now);
+  }
 }
 
 function remoteOutageMessage(errorText, outage) {
@@ -10252,6 +10303,9 @@ async function sendSpacecloudOriginConfirmationSms(args, context, task) {
 
 async function fetchRemoteSmsPhoneLookupFollowUps(args) {
   const target = await loadCafe24Target(args);
+  const access = args.telegram && args.notifyState
+    ? (await readJsonObject(args.notifyState))['system:naver-phone-access'] : null;
+  const tracked = (access?.taskIds || []).filter(Number.isSafeInteger);
   const script = `
 set -e
 export RHYTHMJOY_ENV_FILE=${shellQuote(target.SERVER_ENV_FILE)}
@@ -10462,12 +10516,30 @@ try:
                 (candidate.get('deliveryId'),),
             )
         conn.commit()
+        phone_rows = []
+        if ${access?.blockedAt || access?.recoveredAt ? 'True' : 'False'}:
+            cur.execute("""
+                SELECT t.id AS taskId, t.room_key AS roomKey,
+                       CAST(t.reservation_date AS CHAR) AS date,
+                       TIME_FORMAT(t.start_time, '%%H:%%i') AS startTime,
+                       TIME_FORMAT(t.end_time, '%%H:%%i') AS endTime,
+                       d.status AS deliveryStatus,
+                       EXISTS(SELECT 1 FROM rhythmjoy_booking_ledger l
+                              WHERE l.confirmed_email_event_id=t.email_event_id
+                                AND l.source_platform='naver' AND l.current_status='confirmed') AS currentBooking
+                FROM rhythmjoy_sms_deliveries d
+                JOIN rhythmjoy_spacecloud_tasks t ON t.id=d.source_task_id AND t.task_type=d.source_task_type
+                WHERE d.source_task_type='upload' AND d.template_name='reservation-confirmed-v1'
+                  AND (d.source_task_id IN (${tracked.join(',') || 'NULL'})
+                       OR (d.status='phone_lookup_failed' AND d.error_text=%s))
+            """, ('naver-booking-api: ${NAVER_PHONE_NOT_VISIBLE}',))
+            phone_rows = cur.fetchall()
 finally:
     conn.close()
-print(json.dumps(rows, ensure_ascii=False, default=str))
+print(json.dumps({'candidates': rows, 'phoneRows': phone_rows}, ensure_ascii=False, default=str))
 PY
 `;
-  return JSON.parse(runSshScript(target, script).trim() || '[]');
+  return JSON.parse(runSshScript(target, script).trim());
 }
 
 async function runSmsPhoneLookupFollowUps(args, context, sessionStatuses = []) {
@@ -10476,7 +10548,7 @@ async function runSmsPhoneLookupFollowUps(args, context, sessionStatuses = []) {
       status: 'sms-follow-up-dry-run', fetched: 0, attempted: 0, rows: [], failed: [],
     };
   }
-  const candidates = await fetchRemoteSmsPhoneLookupFollowUps(args);
+  const { candidates, phoneRows } = await fetchRemoteSmsPhoneLookupFollowUps(args);
   const task = candidates.find((row) => isAdminPanelTask(row) || !platformSessionBlocked(
     sessionStatuses,
     row.taskType === 'upload' ? 'naver' : 'spacecloud',
@@ -10484,7 +10556,7 @@ async function runSmsPhoneLookupFollowUps(args, context, sessionStatuses = []) {
   if (!task) {
     return {
       status: candidates.length ? 'sms-follow-up-session-blocked' : 'no-sms-follow-ups',
-      fetched: candidates.length,
+      phoneRows, fetched: candidates.length,
       attempted: 0,
       rows: [],
       failed: [],
@@ -10519,7 +10591,7 @@ async function runSmsPhoneLookupFollowUps(args, context, sessionStatuses = []) {
   return {
     status: sms.status === 'skipped' ? sms.status
       : smsSendOk(sms.status) ? 'sms-follow-up-sent' : 'sms-follow-up-pending',
-    fetched: candidates.length,
+    phoneRows, fetched: candidates.length,
     attempted: 1,
     rows: [row],
     failed: [],
@@ -13981,14 +14053,39 @@ async function runNowModeSelfTest() {
     assert.equal(deliveries.length, 4, 'an idle watcher or restart must not repeat the same reminder');
 
     const firstBlockedAt = phoneStart + DAY_MS * 2;
+    const reminderAt = firstBlockedAt + 30 * 60_000;
     await notifyNaverPhoneAccess(notifyArgs, false, firstBlockedAt);
-    assert.match(deliveries[4].text, /전화번호 조회 본인 인증 필요/);
+    assert.match(deliveries[4].text, /^🚨 네이버 전화번호 조회 본인 인증 필요/);
     await notifyNaverPhoneAccess(notifyArgs, false, firstBlockedAt + 1);
     assert.equal(deliveries.length, 5, 'masking notices are shared across reservations');
-    const verifiedAt = firstBlockedAt + 2;
-    await notifyNaverPhoneAccess(notifyArgs, true, verifiedAt);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, reminderAt - 1);
+    assert.equal(deliveries.length, 5);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, reminderAt);
+    assert.match(deliveries[5].text, /^🚨/);
+    const start = Math.ceil(reminderAt / 60_000) * 60_000 + 180 * 60_000;
+    const kst = new Date(start + KST_OFFSET_MS).toISOString();
+    const waiting = { taskId: 41, date: kst.slice(0, 10), startTime: kst.slice(11, 16),
+      roomKey: 'c', endTime: '23:59', deliveryStatus: 'phone_lookup_failed' };
+    const urgentAt = start - 180 * 60_000;
+    const snapshot = [
+      waiting,
+      { ...waiting, taskId: 42, deliveryStatus: 'skipped' },
+      { ...waiting, taskId: 43, currentBooking: 0 },
+    ];
+    await notifyNaverPhoneAccess(notifyArgs, undefined, urgentAt - 1, undefined, snapshot);
+    assert.equal(deliveries.length, 6);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, urgentAt, undefined, snapshot);
+    assert.match(deliveries[6].text, /^🚨 이용 임박.*[\s\S]*#41/);
+    await notifyNaverPhoneAccess(notifyArgs, false, urgentAt + 1, undefined, snapshot);
+    assert.equal(deliveries.length, 7, 'one imminent warning per affected reservation');
+    const verifiedAt = reminderAt + 30 * 60_000 + 1;
+    await notifyNaverPhoneAccess(notifyArgs, undefined, verifiedAt - 1, undefined, snapshot);
+    assert.match(deliveries[7].text, /^🚨 네이버 전화번호 조회 본인 인증 필요/);
+    snapshot[2].deliveryStatus = 'skipped';
+    await notifyNaverPhoneAccess(notifyArgs, true, verifiedAt, { ...waiting, sms: { status: 'sent' } }, snapshot);
+    assert.match(deliveries[8].text, /^✅.*[\s\S]*발송 성공 1건 · 발송 제외 2건 · 대기 또는 확인 필요 0건/);
     await notifyNaverPhoneAccess(notifyArgs, undefined, verifiedAt + DAY_MS - 1);
-    assert.equal(deliveries.length, 5, 'a real phone lookup resets the 24-hour window');
+    assert.equal(deliveries.length, 9, 'a real phone lookup resets the 24-hour window');
     const phoneState = (await readJsonObject(notifyArgs.notifyState))[phoneKey];
     assert.equal(phoneState.lastVerifiedAt, new Date(verifiedAt).toISOString());
     assert.equal(phoneState.blockedAt, undefined);
@@ -14002,12 +14099,22 @@ async function runNowModeSelfTest() {
     notifyState[phoneKey].lastAttemptAt = new Date(failureAt).toISOString();
     await writeJson(notifyArgs.notifyState, notifyState);
     await notifyNaverPhoneAccess(notifyArgs, undefined, failureAt + 1);
-    assert.equal(deliveries.length, 6);
+    assert.equal(deliveries.length, 10);
     rejectDelivery = false;
     await notifyNaverPhoneAccess(notifyArgs, undefined, failureAt + SESSION_EXPIRY_NOTIFY_RETRY_MS);
-    assert.equal(deliveries.length, 7, 'a failed notice is retried without a second booking');
-    assert.match(deliveries[6].text, /전화번호 조회 본인 인증 필요/);
+    assert.equal(deliveries.length, 11, 'a failed notice is retried without a second booking');
+    assert.match(deliveries[10].text, /전화번호 조회 본인 인증 필요/);
     assert.deepEqual((await readJsonObject(notifyArgs.notifyState))['reservation:fixture'], initialState['reservation:fixture']);
+
+    const recoveryAt = failureAt + SESSION_EXPIRY_NOTIFY_RETRY_MS + 1;
+    rejectDelivery = true;
+    await notifyNaverPhoneAccess(notifyArgs, true, recoveryAt);
+    rejectDelivery = false;
+    await notifyNaverPhoneAccess(notifyArgs, undefined, recoveryAt + 1);
+    assert.equal(deliveries.length, 12);
+    await notifyNaverPhoneAccess(notifyArgs, undefined, recoveryAt + SESSION_EXPIRY_NOTIFY_RETRY_MS);
+    assert.match(deliveries[12].text, /^✅ 네이버 전화번호 조회 복구/);
+    assert.equal((await readJsonObject(notifyArgs.notifyState))[phoneKey].recoveredAt, undefined);
 
     const dailyArgs = { ...notifyArgs, dailyReconcile: true, dailyReconcileHour: 0, dailyReconcileState: path.join(expiryTestDir, 'daily.json') };
     const today = kstDateHour().date;
@@ -14950,7 +15057,8 @@ async function runWatch(args) {
           }
         }
         const smsRows = smsRowsFromCycle(row);
-        await notifyNaverPhoneAccess(args, row.smsFollowUpTasks?.rows?.[0]?.sms?.naverPhoneVisible);
+        const followUp = row.smsFollowUpTasks?.rows?.[0];
+        await notifyNaverPhoneAccess(args, followUp?.sms?.naverPhoneVisible, Date.now(), followUp, row.smsFollowUpTasks?.phoneRows);
         for (const smsRow of smsRows) {
           const result = await notifySmsState(args, smsRow);
           if (!result.sent) logLine(`telegram sms state skipped: ${result.reason}`);

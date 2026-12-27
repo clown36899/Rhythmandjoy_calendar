@@ -101,7 +101,13 @@ ownership and behavior. See [the policy decision](decisions/2026-09-12-session-e
 
 The watcher records successful phone lookups from normal Naver confirmation SMS
 processing. If an exact booking can be read and the phone is unavailable, it
-sends one Telegram notice requesting SmartPlace identity verification. If no
+sends a 🚨 Telegram alert requesting SmartPlace identity verification and
+repeats it every 30 minutes until a real lookup succeeds. During this period,
+each unsent affected reservation gets a separate 🚨 alert when its start is
+within the configured urgent window (default 180 minutes, Korea time), even
+if the next SMS retry is later. A ✅ recovery notice summarizes sent, skipped
+and unresolved confirmations. Lookup recovery alone does not prove delivery.
+The normal SMS worker retains its retry schedule and final send checks. If no
 phone lookup has succeeded within 24 hours of the last success or the start of
 monitoring, it sends a separate notice to check access. This is an observation
 window because Naver does not document whether the booking API renews access.
